@@ -1,0 +1,423 @@
+\documentclass[11pt]{article}
+
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage[a4paper,margin=2.3cm]{geometry}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{amsmath}
+\usepackage{xcolor}
+\usepackage{caption}
+\usepackage{titlesec}
+\usepackage{setspace}
+\usepackage{microtype}
+\usepackage{hyperref}
+
+% figures/ on Overleaf, ../results/figures/ inside the code repository
+\graphicspath{{figures/}{../results/figures/}}
+\hypersetup{colorlinks=true, linkcolor=blue!45!black, urlcolor=blue!45!black, citecolor=blue!45!black}
+\captionsetup{font=small, labelformat=empty}
+\titleformat{\section}{\normalfont\large\bfseries}{}{0em}{}
+\emergencystretch=1.5em
+\onehalfspacing
+
+\title{\textbf{Supporting Information}\\[0.3em]
+Full-season probabilistic dengue forecasting in Brazil: season-dependent rankings, metric-dependent winners, and a
+recalibration gain produced by leakage}
+\author{Md Kamruzzaman Kamrul, Eashraque Jahan Easha, Abdullah Al Helal}
+\date{}
+
+\begin{document}
+\maketitle
+
+\noindent This document contains model inputs and settings (S1 Text, S1 Table), the calibration leak and the repeated GRU runs
+(S2 Text, S2 Table), ensemble composition and weights (S3 Text, S3 Table), normalized WIS by season (S4 Table), all models evaluated
+(S5 Table), additional tests on the gradient-boosted model (S4 Text), exploratory figures (S5 Text, S1 to S5 Figs), skill by state
+(S6 Text, S6 Fig), calibration across the predictive distribution (S7 Text, S7 Fig), the EPIFORGE 2020 checklist
+(S6 Table), reproducibility (S8 Text) and a glossary (S9 Text). Except where stated otherwise, every number comes from the released backtest with leak-free
+recalibration.
+
+\section*{S1 Text. Model inputs and settings}
+\textbf{Inputs of the gradient-boosted models.} LightGBM and XGBoost use the same training panel. It combines every weekly
+forecast origin with horizons of 1 to 67 weeks, and all inputs are computed from data available at the origin.
+\begin{itemize}
+\item \emph{Autoregressive:} log-incidence lags at 1, 2, 3, 4, 8, and 52 weeks; rolling mean over 4
+and 8 weeks; rolling standard deviation over 4 weeks; rolling maximum over 12 weeks.
+\item \emph{Seasonality:} target epidemiological week; first and second sine and cosine harmonics; a
+target-relative seasonal anchor equal to the most recent same-target-epiweek incidence at or before
+the origin.
+\item \emph{Observed climate (four-week means at the origin):} temperature, precipitation, and
+relative humidity, plus a temperature anomaly against each state's same-epiweek climatology.
+\item \emph{Seasonal climate forecast:} the seasonal forecast of temperature, humidity, and
+precipitation for the target month, merged leakage-safely so that only forecasts issued at or before
+the origin are used.
+\item \emph{Ocean oscillation indices:} El Ni\~no--Southern Oscillation, Indian Ocean Dipole, and
+Pacific Decadal Oscillation, each at lags 0, 4, 8, 12, 26, and 52 weeks.
+\item \emph{Static:} log population; population-weighted K\"oppen climate-zone fractions; biome
+fractions; forecast horizon in weeks.
+\end{itemize}
+
+\noindent\textbf{Settings.} S1 Table lists the settings of each model. They were fixed in advance as cautious defaults.
+S4 Text describes the searches for better settings that we did not adopt.
+
+\begin{table}[htbp]
+\centering\small
+\caption{\textbf{S1 Table. Model settings.}}
+\begin{tabular}{@{}p{0.22\textwidth}p{0.7\textwidth}@{}}
+\toprule
+\textbf{Model} & \textbf{Configuration} \\
+\midrule
+LightGBM (per quantile) & objective: quantile at each of the nine levels; num\_leaves 31; max\_depth 5;
+learning\_rate 0.05; 400 boosting rounds; feature\_fraction 0.8; bagging\_fraction 0.8; bagging\_freq 1;
+seed 42; deterministic. Intervals calibrated by conformalized quantile regression on a trailing
+78-week window. Used for chikungunya in states. \\
+\addlinespace
+XGBoost (all quantiles, used for dengue) & objective: \texttt{reg:quantileerror} with
+\texttt{quantile\_alpha} set to all nine levels jointly, \texttt{multi\_strategy=}
+\texttt{multi\_output\_tree} (one booster covers all quantiles); \texttt{tree\_method=hist};
+max\_depth 5; min\_child\_weight 30; learning\_rate 0.05; 400 boosting rounds; subsample 0.8;
+colsample\_bytree 0.8; seed 42. Same feature set and CQR calibration scheme as LightGBM above. \\
+\addlinespace
+GRU & input sequence length 104 weeks; single-layer GRU encoder, hidden size 48, shared
+across all 26 states; per-state embedding of dimension 8; decoder is a two-layer perceptron with
+hidden size 64, ReLU, and dropout 0.1; negative-binomial output head; quantiles analytic from the
+predictive distribution; deep ensemble of 5 independently seeded runs pooled by quantile averaging;
+30 epochs, Adam, learning rate $10^{-3}$. \\
+\addlinespace
+Mechanistic & 800 bootstrap resamples of whole historical season trajectories; season length 53
+weeks; negative-binomial observation model; Richards curves fitted to each past season. \\
+\addlinespace
+Ensembles & median at each quantile level of the climatological, XGBoost and GRU models; or weights proportional to inverse
+mean WIS on the calibration weeks. \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section*{S2 Text. The calibration leak and repeated GRU runs}
+The 2022--23 season ended on 1 October 2023, 15 weeks after the 2023--24 forecast date of 18 June 2023. Factors tuned on the whole
+2022--23 season were 1.08, 1.03, 1.17 and 1.88 for the 50, 80, 90 and 95 percent intervals. Factors tuned only on the 37 weeks observed by the
+forecast date were 1.00, 0.95, 1.05 and 1.08. The leak affects only the 2023--24 forecast, because the later
+forecasts were issued after the calibration season had ended. For the four-member ensemble all factors lay between 0.95 and 1.02 under both
+rules, so its results barely depended on the leak.
+
+S2 Table gives the results for the main GRU run and three reruns. Conformal recalibration with the leak lowered held-out WIS by 80 to
+90 in every run. Without the leak the change was between $-3.4$ and 3.3. The per-state ratio $R_v$ was
+worse than the median ensemble's in every run and under both rules. The leak-free size-aware rule gave a clear gain only in the
+main run. In two reruns the leaky version of that rule also showed gains that vanished once the leak was
+removed. The SARIMAX member lowered held-out WIS and $R_v$ in all four runs.
+
+\begin{table}[htbp]
+\centering\small
+\caption{\textbf{S2 Table. Results for four GRU training runs.} Held-out mean WIS (2023--24 to 2025--26) and the geometric-mean ratio $R_v$ to the
+organizers' reference model over all four seasons.}
+\begin{tabular}{@{}lrrrrcccc@{}}
+\toprule
+ & \multicolumn{4}{c}{\textbf{Held-out WIS}} & \multicolumn{4}{c}{$\mathbf{R_v}$} \\
+\cmidrule(lr){2-5}\cmidrule(l){6-9}
+\textbf{Model} & Main & Rerun 1 & Rerun 2 & Rerun 3 & Main & Rerun 1 & Rerun 2 & Rerun 3 \\
+\midrule
+GRU alone & 1704 & 1697 & 1713 & 1674 & 0.988 & 0.996 & 0.986 & 0.952 \\
+Median ensemble & 1560 & 1547 & 1552 & 1537 & 0.931 & 0.930 & 0.929 & 0.918 \\
+Conformal, with leak & 1470 & 1464 & 1472 & 1449 & 0.993 & 0.986 & 0.983 & 0.981 \\
+Conformal, leak-free & 1557 & 1547 & 1555 & 1537 & 0.993 & 0.986 & 0.983 & 0.980 \\
+Size-aware, with leak & 1484 & 1509 & 1552 & 1498 & 0.922 & 0.925 & 0.929 & 0.913 \\
+Size-aware, leak-free & 1484 & 1545 & 1552 & 1536 & 0.922 & 0.926 & 0.929 & 0.914 \\
+Four-member & 1502 & 1514 & 1510 & 1496 & 0.889 & 0.898 & 0.898 & 0.888 \\
+Four-member, conformal & 1510 & 1522 & 1520 & 1506 & 0.884 & 0.894 & 0.892 & 0.882 \\
+Four-member, size-aware & 1467 & 1514 & 1510 & 1496 & 0.871 & 0.898 & 0.898 & 0.888 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section*{S3 Text. Ensemble composition and weights}
+S3 Table scores all eleven combinations of two, three or four of the main candidate models, each with leak-free conformal
+recalibration. Mean WIS differed by 4 percent between the best and the worst. The deployed combination ranked sixth on mean WIS. On
+the calibration season alone it ranked second, behind XGBoost with the GRU, which was also better on held-out seasons, though
+by a margin smaller than the spread between GRU runs. We had fixed the membership earlier by design (one climatological,
+one boosted and one deep model) and did not change it after seeing this table. Combining the climatological and mechanistic
+models gave a good mean WIS and the worst per-state ratio (1.208), which again shows how much the choice of score matters.
+
+\begin{table}[htbp]
+\centering\footnotesize
+\caption{\textbf{S3 Table. Ensemble composition}, each with leak-free conformal recalibration. Ordinary nWIS excludes 2023--24. Calibration nWIS uses the
+2022--23 season only. The deployed combination is in bold.}
+\begin{tabular}{@{}lrrrrr@{}}
+\toprule
+ & \textbf{Mean} & \textbf{nWIS} & \textbf{nWIS} & \textbf{nWIS} & \\
+\textbf{Members} & \textbf{WIS} & \textbf{all} & \textbf{ordinary} & \textbf{calibration} & $\mathbf{R_v}$ \\
+\midrule
+Climatological + XGBoost & 1210 & 0.584 & 0.387 & 0.311 & 0.984 \\
+XGBoost + GRU & 1213 & 0.586 & 0.334 & 0.287 & 0.938 \\
+XGBoost + Mechanistic & 1215 & 0.587 & 0.409 & 0.335 & 0.978 \\
+Climatological + Mechanistic & 1219 & 0.589 & 0.455 & 0.395 & 1.208 \\
+Climatological + XGBoost + Mechanistic & 1220 & 0.589 & 0.418 & 0.364 & 1.096 \\
+\textbf{Climatological + XGBoost + GRU} & \textbf{1230} & \textbf{0.594} & \textbf{0.380} & \textbf{0.306} & \textbf{0.993} \\
+GRU + Mechanistic & 1230 & 0.594 & 0.355 & 0.348 & 1.026 \\
+Climatological + XGBoost + GRU + Mechanistic & 1236 & 0.597 & 0.388 & 0.339 & 1.006 \\
+Climatological + GRU + Mechanistic & 1244 & 0.600 & 0.426 & 0.376 & 1.141 \\
+XGBoost + GRU + Mechanistic & 1247 & 0.602 & 0.401 & 0.336 & 0.982 \\
+Climatological + GRU & 1255 & 0.606 & 0.362 & 0.318 & 1.063 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{Inverse-WIS weights.} The weights for the climatological model, XGBoost and the GRU depend on the season used to compute them: 0.31, 0.32 and 0.37 from
+2022--23; 0.33, 0.37 and 0.30 from 2023--24; 0.26, 0.27 and 0.48 from 2024--25; and 0.44, 0.29 and 0.26 from 2025--26. The unweighted median avoids
+this choice.
+
+\section*{S4 Table. Normalized WIS by season}
+S4 Table repeats the seasonal comparison of the main text (Table 1) on the challenge's normalized scale. The GRU was best in 2024--25 and
+worst of the models shown in 2023--24. Values for 2025--26 cover 38 of 52 weeks and are provisional.
+
+\begin{table}[htbp]
+\centering\small
+\caption{\textbf{S4 Table. Dengue normalized WIS by season.} Lower is better, and the best value in each column is in bold. $^\dagger$Post hoc variants.}
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+\textbf{Model} & \textbf{2022--23} & \textbf{2023--24} & \textbf{2024--25} & \textbf{2025--26} \\
+\midrule
+Median ensemble & 0.306 & 0.719 & 0.302 & 0.834 \\
+Conformal ensemble & 0.306 & 0.713 & 0.312 & 0.853 \\
+Size-aware ensemble$^\dagger$ & 0.305 & 0.677 & 0.295 & 0.863 \\
+Four-member ensemble (SARIMAX added)$^\dagger$ & 0.298 & 0.726 & 0.218 & 0.605 \\
+Four-member, size-aware$^\dagger$ & 0.298 & 0.702 & 0.226 & 0.632 \\
+\addlinespace
+XGBoost & 0.341 & 0.653 & 0.370 & 0.953 \\
+Climatological & 0.356 & 0.721 & 0.380 & 0.630 \\
+GRU & 0.302 & 0.807 & \textbf{0.206} & 1.062 \\
+Mechanistic & 0.425 & 0.680 & 0.421 & 0.633 \\
+GRU (quantile loss) & \textbf{0.292} & 0.746 & 0.343 & 0.927 \\
+LightGBM & 0.319 & 0.672 & 0.508 & 1.412 \\
+Surge template & 0.444 & \textbf{0.629} & 0.390 & 0.682 \\
+SARIMAX (order per season) & 0.439 & 0.716 & 1.167 & \textbf{0.386} \\
+\addlinespace
+Seasonal-naive & 0.454 & 0.776 & 0.444 & 0.595 \\
+Naive & 0.659 & 0.773 & 0.806 & 0.540 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section*{S5 Table. All models evaluated}
+S5 Table lists the 28 models and variants scored for dengue in the 26 states. The last four were removed from the code after
+evaluation. Their scores come from the runs made at that time, before the corrections described in the main text, and some
+measures were not kept.
+
+\begin{table}[htbp]
+\centering\footnotesize
+\caption{\textbf{S5 Table. All models evaluated for dengue in states.} nWIS is normalized WIS over four seasons, and ordinary nWIS excludes 2023--24.}
+\begin{tabular}{@{}lrrrp{0.33\textwidth}@{}}
+\toprule
+ & \textbf{Mean} & \textbf{nWIS} & \textbf{nWIS} & \\
+\textbf{Model} & \textbf{WIS} & \textbf{all} & \textbf{ordinary} & \textbf{Role} \\
+\midrule
+\multicolumn{5}{@{}l}{\emph{Core models and ensembles}} \\
+Median ensemble & 1232 & 0.595 & 0.373 & Submitted for the validation round \\
+Conformal ensemble & 1230 & 0.594 & 0.380 & Leak-free. An earlier version of this step, with factors from all of 2022--23, was submitted for 2026--27 \\
+Inverse-WIS ensemble & 1208 & 0.583 & 0.331 & Weights tuned leak-free on 2022--23 \\
+XGBoost & 1191 & 0.575 & 0.434 & Ensemble member \\
+Climatological & 1258 & 0.607 & 0.403 & Ensemble member; submitted for cities \\
+GRU (negative binomial) & 1337 & 0.645 & 0.356 & Ensemble member \\
+Mechanistic & 1238 & 0.598 & 0.450 & Comparison only \\
+LightGBM & 1302 & 0.628 & 0.550 & Replaced by XGBoost for dengue; submitted for chikungunya in states \\
+Seasonal-naive & 1379 & 0.666 & 0.468 & Baseline for relative WIS \\
+Naive & 1557 & 0.752 & 0.713 & Baseline \\
+\addlinespace
+\multicolumn{5}{@{}l}{\emph{Extended set}} \\
+Size-aware ensemble & 1176 & 0.568 & 0.373 & Post hoc \\
+Four-member ensemble (SARIMAX added) & 1188 & 0.573 & 0.300 & Post hoc \\
+Four-member, conformal & 1194 & 0.576 & 0.300 & Post hoc \\
+Four-member, size-aware & 1161 & 0.561 & 0.307 & Post hoc \\
+Surge template & 1170 & 0.565 & 0.449 & Past epidemic curves aligned by peak week; no covariates \\
+Hierarchical climatological & 1232 & 0.595 & 0.401 & Climatology pooled toward each macroregion \\
+Mechanistic (sub-sampled) & 1270 & 0.613 & 0.453 & Variant of the mechanistic model \\
+GRU (quantile loss) & 1288 & 0.622 & 0.399 & Same network trained directly on the quantile loss \\
+Surge template with climate & 1411 & 0.681 & 0.683 & Conditioned on temperature anomaly \\
+SARIMAX (first version) & 1419 & 0.685 & 0.835 & No exogenous inputs \\
+SARIMAX (order per season) & 1528 & 0.737 & 0.776 & Order chosen on each season's training data; member of the four-member ensemble \\
+SARIMAX (one fixed order) & 1752 & 0.846 & 1.078 & Order chosen on one season and reused \\
+Prophet (rebuilt) & 1520 & 0.734 & 0.648 & Flat growth, climate regressors, resampled errors \\
+Prophet (first version) & 2177 & 1.051 & 1.916 & Default trend and intervals \\
+\addlinespace
+\multicolumn{5}{@{}l}{\emph{Evaluated earlier and not kept in the code}} \\
+Random forest (quantile) & 1303 & 0.629 & 0.491 & Worse than boosting on every measure \\
+Chronos (zero-shot) & 1467 & -- & -- & Pretrained time-series model used without training \\
+Holt-Winters (no trend) & 1525 & -- & 1.19 & Interval width grows without limit \\
+Holt-Winters (damped trend) & 1969 & -- & 1.94 & As above \\
+
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section*{S4 Text. Additional tests on the gradient-boosted model}
+\textbf{Observed climate.} We first tested the observed-climate inputs with LightGBM, on an earlier version of the data. Nine inputs were added: minimum
+temperature, a derived drought index over one, three and six months, temperature lags of several months, thermal
+range and rainy days. Mean WIS rose from 1299 to 1342. The nine inputs together carried 5.3 percent of the
+model's feature importance. The later test with XGBoost pointed in the same direction (1167 without the inputs and 1191 with
+them).
+
+\textbf{Settings search.} For LightGBM, an internal holdout preferred deeper trees (63 leaves, depth 7) and improved by about 5 percent, but the
+backtest worsened. For XGBoost, the internal holdout preferred shallower trees (depth 3 in place of 5, with stronger
+regularization of leaf size), and the backtest improved from 1191 to 1153. Combining this with the removal of observed climate gave
+1172. Whether an internal search carries over to the backtest therefore depended on the model.
+
+\textbf{Processor threads.} XGBoost results depended on the number of threads. With the same seed, 4 threads in place of 16 changed the 2025--26 WIS from 470
+to 507. All reported results use 16 threads.
+
+\section*{S5 Text. Exploratory figures}
+S1 to S5 Figs summarize the data that guided the choice of models. S1 Fig shows the national yearly cycle of
+dengue cases, S2 Fig the delayed correlation between climate and incidence, and S3 Fig incidence by climate
+zone. S4 Fig compares yearly totals with the El Ni\~no index, and S5 Fig shows how peak weeks are distributed.
+
+\begin{figure}[htbp]\centering
+\includegraphics[width=0.8\textwidth]{dengue_climatology.png}
+\caption{\textbf{S1 Fig. National yearly cycle of weekly dengue cases, 2010 onward: median and interquartile range across years.}}
+\end{figure}
+
+\begin{figure}[htbp]\centering
+\includegraphics[width=0.8\textwidth]{climate_lag_cross_correlation.png}
+\caption{\textbf{S2 Fig. Lagged cross-correlation of climate variables with dengue incidence.}}
+\end{figure}
+
+\begin{figure}[htbp]\centering
+\includegraphics[width=0.75\textwidth]{dengue_incidence_by_koppen.png}
+\caption{\textbf{S3 Fig. Dengue incidence by K\"oppen climate zone.}}
+\end{figure}
+
+\begin{figure}[htbp]\centering
+\includegraphics[width=0.75\textwidth]{dengue_vs_enso_annual.png}
+\caption{\textbf{S4 Fig. Annual dengue totals versus the El Ni\~no--Southern Oscillation index.}}
+\end{figure}
+
+\begin{figure}[htbp]\centering
+\includegraphics[width=0.75\textwidth]{dengue_peak_week_distribution.png}
+\caption{\textbf{S5 Fig. Distribution of epidemic peak weeks across states and seasons.}}
+\end{figure}
+
+\section*{S6 Text. Skill by state}
+S6 Fig shows each model's mean log relative WIS against the seasonal-naive baseline in every state. The GRU's advantage was
+uneven: it was largest in Cear\'a ($-1.23$), Roraima ($-1.05$), Acre and Rio de Janeiro (both $-1.03$). XGBoost was worse than the
+baseline in seven states, most clearly in Sergipe (0.59), Para\'iba (0.40) and Amap\'a (0.39). The mechanistic model was also worse
+than the baseline in several states. Averages over all states hide these differences.
+
+\begin{figure}[htbp]\centering
+\includegraphics[width=\textwidth]{paper_state_heatmap.png}
+\caption{\textbf{S6 Fig. Skill by state relative to the seasonal-naive baseline.} Mean log relative WIS over the four seasons. Blue is
+better than the baseline and red is worse. The values are released as \texttt{log\_relative\_wis\_by\_state.csv}.}
+\end{figure}
+
+\section*{S7 Text. Calibration across the predictive distribution}
+Interval coverage does not show on which side of the forecast the misses fall. S7 Fig uses the probability integral transform for this purpose. The nine quantiles divide each
+forecast into ten bins, and a calibrated model places outcomes in each bin at its nominal rate. Because the bins have unequal widths, the figure
+shows the ratio of observed to expected share, where 1 is calibrated. When a count equals one or more quantiles, it is
+divided equally among the bins that it could belong to.
+
+The GRU had too many outcomes in both tails: 2.6 times the expected share below the 2.5 percent quantile and 8.6 times above the
+97.5 percent quantile. Every model had too many outcomes above its highest quantile. The ratio was 2.2 for XGBoost, 4.1 for the mechanistic
+model, 4.3 for the median ensemble and 5.3 for the climatological model. This is the under-prediction of
+the 2024 epidemic seen from another side. Leak-free conformal recalibration lowered the ensemble's ratio from 4.3
+to 3.5. The lowest bin is almost empty for the mechanistic model and the conformal ensemble, because their lower quantiles are
+often zero and cases cannot be negative.
+
+\begin{figure}[htbp]\centering
+\includegraphics[width=\textwidth]{paper_pit.png}
+\caption{\textbf{S7 Fig. Calibration by part of the predictive distribution.} Observed divided by expected share of outcomes in the ten bins between the
+nine quantiles. The dashed line at 1 is calibrated. A U shape means that intervals are too narrow. Four seasons and 26
+states.}
+\end{figure}
+
+\section*{S6 Table. EPIFORGE 2020 checklist}
+S6 Table lists the 19 items recommended for epidemic forecasting research (Pollett et al.\ 2021) and where each is reported.
+
+\begin{table}[htbp]
+\centering\footnotesize
+\caption{\textbf{S6 Table. EPIFORGE 2020 checklist.}}
+\begin{tabular}{@{}p{0.02\textwidth}p{0.46\textwidth}p{0.44\textwidth}@{}}
+\toprule
+\textbf{\#} & \textbf{Recommended item} & \textbf{Location} \\
+\midrule
+\multicolumn{3}{@{}l}{\emph{Overall study description and goals}} \\
+1 & Describe the study as forecast or prediction research in at least the title or abstract. &
+Title; Abstract; Author summary \\
+2 & Define the purpose of study and forecasting targets. &
+Introduction; Results, Study design \\
+3 & Fully document the methods. &
+Materials and methods, all subsections; S1 Text; S1 Table \\
+4 & Identify whether the forecast was performed prospectively, in real time, and/or
+retrospectively. &
+Results, Study design (four retrospective seasons); The 2026--27 forecast and its dependence on El Ni\~no (prospective, not yet scored) \\
+\addlinespace
+\multicolumn{3}{@{}l}{\emph{Data description}} \\
+5 & Explicitly describe the origin of input source data, with references. &
+Methods, Data and targets \\
+6 & Provide source data with publication, or document reasons as to why this was not possible. &
+Data and code availability; S8 Text \\
+7 & Describe input data processing procedures in detail. &
+Methods, Data and targets; S1 Text \\
+\addlinespace
+\multicolumn{3}{@{}l}{\emph{Model characteristics}} \\
+8 & State and describe the model type, and document model assumptions, including references. &
+Methods, Models; S1 Text; S1 Table \\
+9 & Make the model code available, or document the reasons why this is not possible. &
+Data and code availability; S8 Text \\
+\addlinespace
+\multicolumn{3}{@{}l}{\emph{Model evaluation}} \\
+10 & Describe the model validation, and justify the approach. &
+Methods, Backtest and date rules; Methods, Uncertainty \\
+11 & Describe the forecast accuracy evaluation method used, with justification. &
+Methods, Scoring (formula and worked example) \\
+12 & Where possible, compare results to a benchmark or other comparator model, with justification. &
+Results, Tables 1 and 2 (naive and seasonal-naive baselines); Results, The organizers' independent evaluation \\
+13 & Describe the forecast horizon, with justification of its length. &
+Results, Study design (16 to 67 weeks, set by the challenge); Methods, Backtest and date rules \\
+14 & Present and explain uncertainty of forecasting results. &
+Results, Intervals were too narrow, mostly in the epidemic; Methods, Uncertainty; S2 and S7 Text \\
+\addlinespace
+\multicolumn{3}{@{}l}{\emph{Translation, interpretability, and generalizability}} \\
+15 & Briefly summarize the results in nontechnical terms, including a nontechnical interpretation
+of forecast uncertainty. &
+Author summary \\
+16 & If results are published as a data object, encourage a time-stamped version number. &
+No separate data object is released; the manifest records data checksums and the code revision (S8 Text) \\
+17 & Describe the weaknesses of the forecast, including weaknesses specific to data quality and
+methods. &
+Discussion, Limitations; Methods, Corrections to earlier versions \\
+18 & If applicable to a specific epidemic, comment on potential implications for public health
+action and decision-making. &
+Discussion, Choosing a score is choosing a user; Discussion, Conclusion; Results, Onset, peak and season totals \\
+19 & If applicable to a specific epidemic, comment on how generalizable it may be across
+populations. &
+Discussion, Limitations; Results, chikungunya and city sections \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section*{S8 Text. Reproducibility}
+The released package reproduces every result with documented commands. Automated tests cover the date rules, including the calibration
+rule, as well as scoring, saved models and every model family. Scoring is checked against the challenge platform's own scorer. All fits
+use fixed random seeds. The exact values also depend on the hardware and on the number of threads (S4 Text). A manifest records data checksums and the
+code revision for each result, and scores are released for every state and week.
+
+\section*{S9 Text. Glossary}
+\begin{itemize}
+\item \textbf{WIS (weighted interval score):} the challenge's score for a probabilistic forecast. It combines the error of the
+median, the width of the intervals and penalties for missed outcomes. Lower is better.
+\item \textbf{Normalized WIS (nWIS):} the sum of WIS divided by the sum of cases.
+\item \textbf{Relative WIS:} a model's WIS relative to other models on the same forecasts, reported here as a logarithm.
+\item $\mathbf{R_v}$\textbf{:} a model's mean WIS in one state and season divided by that of the organizers' reference model, summarized by the geometric
+mean.
+\item \textbf{Coverage:} the share of outcomes that fall inside an interval. The nominal coverage is the intended share.
+\item \textbf{Calibration season, held-out seasons, ordinary seasons:} 2022--23; the three later seasons; and all seasons
+except 2023--24.
+\item \textbf{Leak-free (walk-forward) calibration:} tuning that uses only outcomes observed by the date of the forecast to which it is applied.
+\item \textbf{Vincentization:} combining forecasts by averaging, or taking the median of, their values at each quantile level.
+\item \textbf{Conformal recalibration:} stretching the ensemble's intervals so that they would have reached their nominal coverage on
+past forecasts.
+\item \textbf{Conformalized quantile regression:} a similar adjustment applied to a single model while it is fitted.
+\item \textbf{Block bootstrap:} resampling of complete state-seasons to estimate the uncertainty of an average.
+\item \textbf{Negative-binomial distribution:} a distribution for counts whose variance can exceed the mean.
+\item \textbf{Richards curve:} a flexible S-shaped growth curve used to describe an epidemic.
+\item \textbf{Onset and peak week:} the first week with at least 10 percent of the season's peak, and the week with the most cases.
+\end{itemize}
+
+\end{document}

@@ -1,0 +1,1004 @@
+\documentclass[11pt]{article}
+
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage[a4paper,margin=2.3cm]{geometry}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{amsmath}
+\usepackage{xcolor}
+\usepackage{caption}
+\usepackage{titlesec}
+\usepackage{authblk}
+\usepackage{setspace}
+\usepackage{microtype}
+\usepackage[numbers,sort&compress]{natbib}
+\usepackage{hyperref}
+
+% figures/ on Overleaf, ../results/figures/ inside the code repository
+\graphicspath{{figures/}{../results/figures/}}
+\hypersetup{colorlinks=true, linkcolor=blue!45!black, urlcolor=blue!45!black, citecolor=blue!45!black}
+\captionsetup{font=small, labelfont=bf}
+\titleformat{\section}{\normalfont\large\bfseries}{\thesection.}{0.5em}{}
+\titleformat{\subsection}{\normalfont\bfseries}{\thesubsection.}{0.5em}{}
+\emergencystretch=1.5em
+\onehalfspacing
+
+\title{\textbf{Full-season probabilistic dengue forecasting in Brazil: season-dependent rankings,
+metric-dependent winners, and a recalibration gain produced by leakage}}
+\author[1]{Md Kamruzzaman Kamrul}
+\author[2]{Eashraque Jahan Easha}
+\author[3]{Abdullah Al Helal}
+\affil[1]{Purdue University, West Lafayette, IN, USA}
+\affil[2]{University of Denver, Denver, CO, USA}
+\affil[3]{Oklahoma State University, Stillwater, OK, USA}
+\date{\today}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+\noindent
+Full-season dengue forecasts support preparedness in Brazil, but it is unsettled which kind of model
+to trust and how much of a reported improvement survives strict evaluation. We compared 28
+statistical, machine-learning, deep-learning, mechanistic and ensemble forecasters on the 3rd
+Infodengue-Mosqlimate Dengue Challenge (IMDC 2026). Each issued weekly probabilistic forecasts 16 to
+67 weeks ahead for 26 Brazilian states over four seasons, one of them the record 2024 epidemic, and
+was scored by the weighted interval score (WIS). Rankings depended on the season. A recurrent neural
+network was among the best single models in two seasons and the worst of all in the 2024 epidemic, in
+each of four training runs. Rankings also depended on how scores were aggregated: of six leading models,
+gradient boosting was first on mean WIS and fifth on case-normalized WIS in ordinary seasons. A
+conformal recalibration of the ensemble's intervals first appeared to cut mean WIS by 5 to 6 percent on
+seasons not used for tuning. That gain was a leak, because the tuning season ended 15 weeks after the next forecast was
+issued. Without those weeks the change was $-3.4$ WIS (95 percent interval $-15$ to 7), and error
+in the typical state rose by 7 percent. Adding a seasonal autoregressive model, weak alone, lowered the
+ensemble's error in all four runs, although the pooled gain was uncertain. Five of nine tested
+changes moved scores by no more than retraining the network did. In the organizers' independent
+evaluation, our ensemble without recalibration was one of five submissions that beat the reference model
+stably. For chikungunya, gradient boosting alone was best. We recommend cutting calibration data at each
+forecast date, reporting pooled and per-location skill together, and repeating stochastic models before
+claiming small gains.
+\end{abstract}
+
+\section*{Author summary}
+\noindent
+Brazil carries one of the world's largest dengue burdens, and 2024 brought an epidemic about four times
+larger than any earlier year since 2010. Health agencies need to know months ahead how large a season may be, with an
+honest range of uncertainty. We tested many kinds of forecasting model on the same four past seasons in
+26 Brazilian states. No model was best everywhere. A neural network did very well in ordinary seasons and
+failed badly in 2024, while a simple combination of three models avoided the worst failures. The apparent
+winner also changed with the way scores were averaged. We then found an error in our own work. We had
+widened the forecast ranges using a past season that, for one of the test forecasts, had not yet finished
+when that forecast was issued. This gave the method a glimpse of the future and made it look
+useful. Once we removed those weeks, the improvement disappeared. The mistake is easy to make in any
+forecast issued far ahead, so we describe how to avoid it. All code, forecasts and scores are public.
+
+\section{Introduction}
+Dengue infects an estimated 390 million people each year \citep{bhatt2013}. Over half of the world's
+population is at risk, and the range is expected to expand further with climate change and urbanization
+\citep{messina2019,colon2021}. Brazil reported 12.9 million cases between 2001 and 2019
+\citep{lowe2021}, and its 2024 epidemic was unlike anything before it. The 26 states studied here reported
+6.67 million cases that year, four times the next-largest year since 2010, with a peak of 440{,}538 cases
+in one week. Preparing for such a season takes months. Brazil's Ministry of Health has asked
+forecasters for the expected size of the next season using only information available up to June
+\citep{araujo2026}. Decisions of this kind depend on the whole range of plausible outcomes, which is why
+forecasts are now commonly issued as probability distributions and judged by proper scoring rules
+\citep{gneiting2014,johansson2019,cramer2022}.
+
+The Infodengue-Mosqlimate Dengue Challenge (IMDC) turns this need into a shared test. Teams submit weekly
+state-level forecasts at prescribed quantiles, following the first edition in 2024
+\citep{araujo2026}. The challenge poses two questions that earlier work leaves open. The first is which
+kind of model to trust when one season can be several times larger than any in the training record. The
+second is how much of a reported improvement is real when there are only four seasons to test on and one of
+them dominates the average.
+
+Published evidence answers neither question for full-season forecasts. A systematic review and network
+meta-analysis of 59 dengue studies ranked methods by root-mean-square error, and found traditional
+statistical models often comparable in accuracy to machine learning with lower data needs
+\citep{benjarattanaporn2026}. Point accuracy does not show whether a prediction interval is reliable. The
+largest probabilistic comparison covered more than 180 locations at horizons of one to three months, and
+found that ensembles ranked consistently among the top models \citep{wu2025}. Work at the seasonal
+horizon is rarer. In an earlier dengue challenge, skill was lowest for high-incidence seasons, those for
+which forecasts would be most valuable \citep{johansson2019}. A Bayesian model for Brazil forecasts bands
+of expected activity 52 weeks ahead \citep{freitas2025}, and the 2024 challenge found that no single
+model excelled across locations and years \citep{araujo2026}.
+
+Reported improvements need the same scrutiny as rankings. Data leakage, the use of information that would
+not have been available at prediction time, has been found across 17 scientific fields and has led to
+overoptimistic conclusions in some of them \citep{kapoor2023}. Forecasts issued a season ahead carry a
+particular risk. The season used to tune a method can still be in progress when the next forecast is
+issued, so tuning on the complete season uses outcomes from the future. Random training variation adds a
+second problem, because parameter initialization alone can change benchmark results markedly
+\citep{bouthillier2021}. A study with four seasons has little room to average either effect away.
+
+We compared 28 models and variants within one tested pipeline, over the four official retrospective
+seasons and 26 states, and then examined whether our own improvements held up. The study trades
+geographic breadth for depth: one country, two diseases, a full-season horizon, and public scores for
+every forecast. It makes five contributions.
+
+\begin{enumerate}
+\item Model rankings changed with the season and reversed in the epidemic: a network that was among the best
+in two seasons was the worst model in 2023--24, in every training run (Section~\ref{sec:noseason}).
+\item A recalibration gain of 5 to 6 percent came from a calibration leak that our own
+tuning rule did not catch. We quantify the leak, show what remains without it, and give a rule that prevents
+it (Section~\ref{sec:leak}).
+\item The leading model depended on whether skill was weighted by cases or by state, which supports
+reporting both (Section~\ref{sec:metric}).
+\item Two post hoc changes and eight other tested changes show how little a single tuning season can
+establish, and how large rerun variation is beside the differences being claimed
+(Sections~\ref{sec:posthoc} and~\ref{sec:negative}).
+\item The best model differed by disease and by spatial scale (Sections~\ref{sec:chik}
+and~\ref{sec:city}), and an independent evaluation by the challenge organizers confirmed the ensemble's
+skill (Section~\ref{sec:official}).
+\end{enumerate}
+
+\section{Results}
+
+\subsection{Study design}\label{sec:design}
+We forecast weekly reported dengue cases for the 26 states the challenge requires (Esp\'irito Santo is
+excluded) in four seasons: 2022--23, 2023--24, 2024--25 and 2025--26. The 2023--24 season contains the
+2024 epidemic, and we call the other three the ordinary seasons. Each season has an official training
+cutoff in June and a target window that starts 15 weeks later, in October, so targets lie 16 to 67 weeks
+ahead (Fig~\ref{fig:overview}). The 2025--26 season is observed up to 21 June 2026, 38 of its 52 weeks.
+A forecast consists of nine quantiles per state and week, which define a median and four central
+prediction intervals (50, 80, 90 and 95 percent).
+
+Any quantity tuned on past forecasts used the 2022--23 season only, which we call the calibration season.
+The other three are the held-out seasons. The pipeline fits each model separately for each season, on data
+dated no later than that season's cutoff. The main ensemble takes, at every quantile level, the median of
+three models: a climatological model, a gradient-boosted model (XGBoost) and a global recurrent network (a
+gated recurrent unit network, GRU). We call it the median ensemble. All
+scores are means over states and weeks unless stated otherwise, and lower WIS is better.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.95\textwidth]{paper_design.png}
+\caption{\textbf{Data and study design.} (A) Weekly reported dengue cases in Brazil, 2010 to 2026. (B)
+The four retrospective seasons. Each has a training cutoff, a 15-week reporting gap and an evaluation
+window. The hatched part of the 2022--23 window falls after the 2023--24 cutoff. Those 15 weeks were not
+yet observed when the 2023--24 forecast was issued, and using them for tuning is the leak described in
+Section~\ref{sec:leak}.}
+\label{fig:overview}
+\end{figure}
+
+\subsection{No model led in every season}\label{sec:noseason}
+The ranking of models changed from season to season (Table~\ref{tab:byfold}, Fig~\ref{fig:byfold}). The
+GRU was the best model in 2024--25 (WIS 270) and close behind its own variant trained on the
+quantile loss in 2022--23 (333 against 322). In 2023--24 it was the worst of all models (WIS 4001), behind even the naive
+baseline (3833). XGBoost was the best ensemble member in the epidemic (3238). Three models outside the
+ensemble did better still in that season: an early Prophet model (2812), an early SARIMAX model (2979) and
+a template model built from past epidemic curves (3118). None of the three was competitive in the
+ordinary seasons (Section~\ref{sec:extended}).
+
+\begin{table}[t]
+\centering\small
+\caption{\textbf{Dengue mean WIS by season.} Lower is better, and the best value in each column is in
+bold. The 2023--24 season contains the 2024 epidemic. The 2025--26 season is partly observed.
+$^\dagger$Variants devised after the organizers' validation results were known
+(Section~\ref{sec:posthoc}).}
+\label{tab:byfold}
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+\textbf{Model} & \textbf{2022--23} & \textbf{2023--24} & \textbf{2024--25} & \textbf{2025--26} \\
+\midrule
+Median ensemble & 338 & 3564 & 396 & 411 \\
+Conformal ensemble & 337 & 3535 & 408 & 421 \\
+Size-aware ensemble$^\dagger$ & 336 & 3355 & 386 & 426 \\
+Four-member ensemble (SARIMAX added)$^\dagger$ & 328 & 3598 & 286 & 299 \\
+Four-member, size-aware$^\dagger$ & 328 & 3481 & 296 & 312 \\
+\addlinespace
+XGBoost & 376 & 3238 & 484 & 470 \\
+Climatological & 393 & 3575 & 497 & 311 \\
+GRU & 333 & 4001 & \textbf{270} & 524 \\
+Mechanistic & 468 & 3371 & 551 & 312 \\
+GRU (quantile loss) & \textbf{322} & 3698 & 449 & 457 \\
+LightGBM & 352 & 3332 & 665 & 697 \\
+Surge template & 489 & \textbf{3118} & 511 & 336 \\
+SARIMAX (order per season) & 484 & 3548 & 1528 & \textbf{190} \\
+\addlinespace
+Seasonal-naive & 500 & 3848 & 581 & 293 \\
+Naive & 726 & 3833 & 1056 & 266 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.85\textwidth]{paper_wis_by_fold.png}
+\caption{\textbf{Mean WIS by model and season (log scale).} The GRU has the lowest or near-lowest score in
+2022--23 and 2024--25 and the highest in 2023--24. The conformal ensemble is recalibrated without the leak
+of Section~\ref{sec:leak}.}
+\label{fig:byfold}
+\end{figure}
+
+Because neural network training is stochastic, we repeated the GRU three times on a graphics processor, each time with five new
+members. In all four runs it ranked first or second among single models in 2022--23 (WIS 311 to 333),
+first in 2024--25 (270 to 376), and last of all models in 2023--24 (3952 to 4001). The reversal is therefore
+a property of the model and not of one training run. The size of its advantage is less certain, since its
+2024--25 score varied by 39 percent between runs.
+
+Consistency across seasons differs from average skill. We measured each model's log WIS relative to the
+seasonal-naive baseline within each season, using a pairwise comparison over states and horizons
+\citep{cramer2022}, and took the mean and standard deviation over the four seasons
+(Fig~\ref{fig:stability}). The GRU had the best mean of the single models ($-0.41$, an error about one third lower than
+the baseline's) and, apart from the naive model, the largest spread of those plotted (0.20). The mechanistic model was the
+opposite, with little mean skill ($-0.08$) and the smallest spread (0.04). The median ensemble kept most of the
+GRU's mean skill ($-0.35$) with a smaller spread (0.14).
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.58\textwidth]{paper_stability.png}
+\caption{\textbf{Average skill and season-to-season consistency.} Mean over the four seasons of the log
+relative WIS against the seasonal-naive baseline (horizontal, negative is better) and its standard
+deviation (vertical, lower is more consistent). Relative WIS is a pairwise measure, so the values depend on
+the set of models compared, here the 15 in the released score file.}
+\label{fig:stability}
+\end{figure}
+
+\subsection{The ensemble beat simple baselines, but few other differences were certain}\label{sec:significance}
+The median ensemble had a mean WIS of 1232 over the four seasons, against 1191 for XGBoost, 1258 for the
+climatological model and 1337 for the GRU (Table~\ref{tab:leaderboard}). It was not the most accurate
+model on this average. Its advantage was that it avoided its weakest member's failure: in 2023--24 it
+scored 3564, compared with 4001 for the GRU.
+
+Uncertainty around these averages is wide, because one season supplies most of the total error. We
+resampled whole state-season units (104 in total) with replacement. The 95 percent interval for the median
+ensemble's normalized WIS, the sum of WIS divided by the sum of cases, was 0.44 to 0.69, and the
+intervals of all leading models overlapped (Fig~\ref{fig:significance}A). Paired differences remove the variation that two models share, yet even these
+were often uncertain (Fig~\ref{fig:significance}B). The median ensemble beat the seasonal-naive
+baseline by 146 WIS (95 percent interval 65 to 240) and the naive baseline by 325 (165 to 533). Over all
+four seasons it could not be separated from XGBoost (42 worse, $-51$ to 150), from the climatological model
+(25 better, $-30$ to 82) or from the GRU (104 better, $-43$ to 264).
+
+Splitting the seasons made two of these comparisons clearer. In the ordinary seasons the median ensemble
+beat XGBoost by 62 (3 to 146), and in 2023--24 it lost to XGBoost by 326 (87 to 684). The GRU lost to
+XGBoost by 763 in 2023--24 (197 to 1514). Its lead over XGBoost in ordinary seasons, 80 on average, was not
+distinguishable from zero ($-67$ to 293). The data therefore support combining models and support the
+GRU's failure in the epidemic. They do not support a full ranking of the leading models.
+
+\begin{table}[t]
+\centering\small
+\caption{\textbf{Overall dengue results}, four seasons and 26 states. Held-out WIS excludes the
+calibration season (2022--23). Normalized WIS (nWIS) is the sum of WIS divided by the sum of cases, shown
+for all seasons and for the three ordinary seasons. Coverage is the percentage of
+outcomes inside each interval. The best value in each accuracy column is in bold. $^\dagger$Post hoc variants
+(Section~\ref{sec:posthoc}). The Supporting Information (S5 Table) lists all 28 models and variants.}
+\label{tab:leaderboard}
+\begin{tabular}{@{}lrrrrcccc@{}}
+\toprule
+ & \multicolumn{2}{c}{\textbf{Mean WIS}} & \multicolumn{2}{c}{\textbf{nWIS}} & \multicolumn{4}{c}{\textbf{Coverage (\%)}} \\
+\cmidrule(lr){2-3}\cmidrule(lr){4-5}\cmidrule(l){6-9}
+\textbf{Model} & all & held-out & all & ordinary & 50 & 80 & 90 & 95 \\
+\midrule
+Median ensemble & 1232 & 1560 & 0.595 & 0.373 & 43 & 73 & 82 & 87 \\
+Conformal ensemble & 1230 & 1557 & 0.594 & 0.380 & 46 & 73 & 86 & 91 \\
+Size-aware ensemble$^\dagger$ & 1176 & 1484 & 0.568 & 0.373 & 43 & 73 & 83 & 87 \\
+Four-member ensemble (SARIMAX added)$^\dagger$ & 1188 & 1502 & 0.573 & \textbf{0.300} & 48 & 78 & 88 & 92 \\
+Four-member, size-aware$^\dagger$ & \textbf{1161} & 1467 & \textbf{0.561} & 0.307 & 45 & 77 & 87 & 91 \\
+\addlinespace
+Surge template & 1170 & \textbf{1419} & 0.565 & 0.449 & 65 & 88 & 93 & 96 \\
+XGBoost & 1191 & 1489 & 0.575 & 0.434 & 48 & 79 & 88 & 92 \\
+Mechanistic & 1238 & 1520 & 0.598 & 0.450 & 55 & 80 & 86 & 90 \\
+Climatological & 1258 & 1574 & 0.607 & 0.403 & 48 & 74 & 83 & 85 \\
+GRU (quantile loss) & 1288 & 1641 & 0.622 & 0.399 & 37 & 62 & 75 & 83 \\
+LightGBM & 1302 & 1650 & 0.628 & 0.550 & 48 & 79 & 89 & 93 \\
+GRU & 1337 & 1704 & 0.645 & 0.356 & 30 & 55 & 65 & 72 \\
+SARIMAX (order per season) & 1528 & 1910 & 0.737 & 0.776 & 52 & 76 & 84 & 88 \\
+\addlinespace
+Seasonal-naive & 1379 & 1701 & 0.666 & 0.468 & 43 & 78 & 87 & 92 \\
+Naive & 1557 & 1862 & 0.752 & 0.713 & 41 & 73 & 81 & 87 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\textwidth]{paper_significance.png}
+\caption{\textbf{Uncertainty of the model comparisons.} (A) Normalized WIS with 95 percent bootstrap
+intervals over 104 state-season units. (B) Paired differences in mean WIS with 95 percent intervals; values
+left of zero favor the first model. Comparisons marked held-out use the three seasons after the calibration
+season.}
+\label{fig:significance}
+\end{figure}
+
+\subsection{A recalibration gain that came from a calibration leak}\label{sec:leak}
+The median ensemble's intervals were too narrow. Its 95 percent intervals contained 87 percent of
+outcomes. The usual remedy is to learn from past forecasts how much to widen each interval. Our conformal
+step computes one widening factor per interval level such that, on the calibration season, each interval
+would have reached its nominal coverage (Section~\ref{sec:methods-conformal}).
+
+We first estimated these factors on the complete 2022--23 season and applied them unchanged to the three
+later seasons. The rule looked strict, since no held-out season was used for tuning. The factors
+were 1.08, 1.03, 1.17 and 1.88 for the 50, 80, 90 and 95 percent intervals, and they lowered held-out WIS
+by 89.8 (95 percent interval 16 to 184), or 5.8 percent. All of the gain arose in the
+2023--24 epidemic, where WIS fell from 3564 to 3299. It looked like cheap insurance against an extreme
+season.
+
+The gain was a leak. The 2022--23 season ended on 1 October 2023, but the 2023--24 forecast was issued with
+data up to 18 June 2023. The last 15 weeks of the calibration season therefore lay in the future of
+the forecast that benefited most. When we used only the weeks observed by 18 June 2023, the factors for
+that forecast fell to 1.00, 0.95, 1.05 and 1.08. The factor for the 95 percent interval had come almost
+entirely from the 15 unseen weeks. With them removed, the change in held-out WIS was $-3.4$ (95 percent
+interval $-15$ to 7), which is no detectable gain (Fig~\ref{fig:leak}A).
+
+The result was the same in all four GRU runs. The leaky gains were 80 to 90 WIS (5.2 to 5.8 percent), each with an
+interval excluding zero, so repetition would not have exposed the error. The leak-free changes lay between $-3.4$ and 3.3, each with an interval including zero.
+
+Recalibration also had a cost that the average hid. We scored each state against the organizers' reference
+model as the ratio of mean WIS values, and averaged the ratios geometrically so that every state counts
+equally (Section~\ref{sec:methods-scoring}). By this measure conformal recalibration was 7 percent worse than
+the median ensemble (a factor of 1.066, 95 percent interval 1.052 to 1.080). It was worse in every run
+(Fig~\ref{fig:leak}B), with or without the leak. A single factor over-widens the intervals of
+states with few cases. What recalibration did deliver was tail coverage: the 95 percent interval
+rose from 87 to 91 percent coverage over all seasons.
+
+The leak passed our safeguards because they checked other things. Automated tests confirmed that no model
+was trained on data after its cutoff, and a written rule kept the three later seasons out of all
+tuning. Neither covered the dates inside the calibration season. We now recalibrate each
+season only on forecast weeks observed by its own cutoff, and a test fails if a later week changes the
+result.
+
+The submitted forecasts were not affected in the same way. The validation forecast that the organizers scored
+carried the median ensemble's own intervals (Section~\ref{sec:official}). The 2026--27 forecast used
+factors from the complete 2022--23 season, which had long ended when that forecast was issued.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\textwidth]{paper_leak.png}
+\caption{\textbf{The recalibration gain disappears without the leak.} (A) Change in held-out mean WIS from
+conformal recalibration of the median ensemble, with 95 percent bootstrap intervals, for the main GRU run
+and three reruns. Red: factors tuned on the complete 2022--23 season. Blue: factors tuned only on weeks
+observed by each forecast date. (B) Geometric-mean ratio of WIS to the organizers' reference model, with
+each state counted equally. All recalibrated ensembles in panel B are leak-free. The size-aware and SARIMAX variants are described in Section~\ref{sec:posthoc}.}
+\label{fig:leak}
+\end{figure}
+
+\subsection{The leading model depended on how scores were aggregated}\label{sec:metric}
+Mean WIS over all seasons is dominated by large states and by the epidemic. The challenge's headline
+metric divides total WIS by total cases. Applied to the ordinary seasons alone, it gave a different order (Fig~\ref{fig:relwis}). Of
+the six models compared, XGBoost was first on mean WIS and fifth on ordinary-season normalized WIS. The GRU was last on the
+first measure and first on the second (0.356 against 0.373 for the median ensemble). The GRU and the median ensemble were close: across
+the four runs the GRU scored 0.325 to 0.371 and the ensemble 0.356 to 0.373, and each led in two runs.
+
+Both measures use the same proper score, so the disagreement comes from the weights. In 2023--24 S\~ao Paulo reported 2.2
+million cases and Roraima 654. An error of 10 percent in S\~ao Paulo outweighs any possible error in
+Roraima on the natural scale. Whichever model handles the largest states least badly in the largest season
+will lead the average, whatever it does elsewhere. Scoring on a logarithmic scale changes rankings
+for the same reason \citep{bosse2023}. Skill also varied by place (Fig~\ref{fig:skillmap}). Normalized WIS was
+highest in the Federal District (0.79), Santa Catarina (0.76) and Minas Gerais (0.65), and lowest in Mato
+Grosso (0.22), Piau\'i (0.24) and Maranh\~ao (0.27).
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.74\textwidth]{paper_relative_wis.png}
+\caption{\textbf{Model ranks under two aggregations of the same score.} Left: mean WIS over all four
+seasons. Right: normalized WIS over the three ordinary seasons. Rank 1 is at the top, and scores are in
+parentheses.}
+\label{fig:relwis}
+\end{figure}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.66\textwidth]{paper_skill_map.png}
+\caption{\textbf{Forecast skill by state.} Normalized WIS of the median ensemble over four seasons (lower
+is better). Esp\'irito Santo (gray) is not part of the challenge.}
+\label{fig:skillmap}
+\end{figure}
+
+\subsection{Intervals were too narrow, mostly in the epidemic}\label{sec:calibration}
+A calibrated 90 percent interval contains the outcome 90 percent of the time. Most models fell short
+(Fig~\ref{fig:coverage}). The GRU was the most overconfident: its 50 percent intervals contained 30
+percent of outcomes and its 95 percent intervals 72 percent. XGBoost, whose quantiles are
+adjusted during fitting by conformalized quantile regression \citep{romano2019}, was close to nominal
+(48, 79, 88 and 92 percent). The median ensemble lay between them (43, 73, 82 and 87 percent).
+
+Much of the ensemble's shortfall came from one season. In 2023--24 its 90 percent intervals contained 66 percent
+of outcomes, and conformal recalibration raised this only to 68 percent. A correction learned in one
+ordinary season did not anticipate an epidemic several times larger.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.58\textwidth]{paper_coverage.png}
+\caption{\textbf{Interval calibration by model.} Observed against nominal coverage over all four seasons.
+Points below the diagonal indicate intervals that are too narrow.}
+\label{fig:coverage}
+\end{figure}
+
+\subsection{The epidemic was missed by under-prediction, and the GRU's lead faded with horizon}\label{sec:robustness}
+WIS splits exactly into a cost for interval width and costs for outcomes above or below the intervals.
+In 2023--24, outcomes above the forecast made up 83 percent of the median ensemble's WIS (2962 of 3564), against
+17 percent for width. In the ordinary seasons width was the largest part, 53 to 65 percent
+(Fig~\ref{fig:robustness}B). The 2024 epidemic was larger than the models expected from pre-season data.
+
+Skill also depended on lead time. In the ordinary seasons the GRU led the four models compared at 16 to 27 weeks
+(normalized WIS 0.225, against 0.290 for the ensemble) and lost that lead by 40 to 51 weeks (0.414 against
+0.400). At 52 to 67 weeks the ensemble (0.334) and XGBoost (0.349) were ahead of it (0.367;
+Fig~\ref{fig:robustness}A). With one forecast date per season, lead time cannot be separated from time of
+year, so this pattern may reflect the season's phase as much as distance.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.98\textwidth]{paper_robustness.png}
+\caption{\textbf{Skill by horizon, and the make-up of the error.} (A) Normalized WIS by lead time in the
+ordinary seasons. (B) Share of the median ensemble's mean WIS due to interval width (dispersion),
+under-prediction and over-prediction in each season. The total is printed above each bar.}
+\label{fig:robustness}
+\end{figure}
+
+\subsection{Two changes devised after the validation results}\label{sec:posthoc}
+The organizers released results for the validation seasons in November 2026. After seeing them we developed two changes to
+the ensemble. Both are post hoc, so their backtest scores are not clean estimates of future skill.
+
+\textbf{Size-aware recalibration.} This step replaces the single widening factor with one that depends on a
+state's historical case count. Each state's intervals are scaled by $s_u=a+b\,z_u$, where $z_u$ is the state's
+standardized log mean case count (Section~\ref{sec:methods-sizeaware}). Tuned without the leak, it selected
+$a=1.00$ and $b=0.10$ in the main run. This narrows intervals by 23 percent in the smallest state and widens them by 20
+percent in the largest. Held-out WIS fell by 76.0 (95 percent interval 3 to 176). The
+three GRU reruns did not reproduce this gain. The rule selected almost no change in them, and the
+differences were $-1.6$, 0.0 and $-0.9$. Whether size-aware recalibration helped depended on which training run it was tuned
+on, and we draw no positive conclusion from the main run.
+
+\textbf{A SARIMAX member.} We added to the median a seasonal autoregressive model with exogenous
+regressors (SARIMAX) whose order is selected for each season. Alone it is one of our weaker models (mean
+WIS 1528), but its errors fall in different seasons: it was among the best models in 2025--26 (190) and
+among the worst in 2024--25 (1528). The four-member median lowered held-out WIS in every run, by 58 in the main run and by
+33, 42 and 41 in the reruns. All four intervals included zero ($-168$ to 20 in the main run). Per state the gain was clearer. The
+geometric-mean ratio to the reference model fell from 0.931 to 0.889 (a factor of 0.954, 95 percent interval 0.921 to
+0.987), and to between 0.888 and 0.898 in the reruns. Most of the pooled gain that could be
+separated from zero came from the partly observed 2025--26 season (113 better, 36 to 210); over the
+other two held-out seasons it was 38 ($-63$ to 178). Recalibrating the four-member ensemble added
+little: conformal factors did not lower its WIS in any run, and the size-aware rule changed it only in the main
+run, where the combination gave the lowest mean WIS of all our models (1161).
+
+We consider the SARIMAX member promising and unproven. On 9 November 2026, before examining any 2026--27
+observation, we committed 2026--27 forecasts from both variants to the public repository. That date falls
+four weeks into the target window, so a strict comparison will use only the weeks after it.
+
+\subsection{Most other changes were no larger than rerun variation}\label{sec:negative}
+Table~\ref{tab:ablation} reports eight further changes to the median ensemble, with the SARIMAX member for
+comparison. A useful scale for these numbers is the rerun variation: across the four GRU runs, the unchanged
+ensemble's held-out WIS ranged from 1537 to 1560, a spread of 23. Five of the nine changes moved it by less
+than that. The hardware mattered too. Running XGBoost with 4 processor threads in place of 16 moved its
+2025--26 WIS from 470 to 507 with the same seed.
+
+\begin{table}[t]
+\centering\small
+\caption{\textbf{Tested changes to the median ensemble.} WIS on the calibration season, the change in
+held-out WIS with a 95 percent bootstrap interval, normalized WIS in the ordinary seasons, and the
+geometric-mean ratio to the organizers' reference model ($R_v$). Negative changes are improvements. Intervals are not
+adjusted for the number of comparisons. The unchanged ensemble's held-out WIS varied by 23 between GRU
+runs.}
+\label{tab:ablation}
+\begin{tabular}{@{}lrrcc@{}}
+\toprule
+ & \textbf{WIS} & \textbf{Change in held-out} & \textbf{nWIS} & \\
+\textbf{Change} & \textbf{2022--23} & \textbf{WIS (95\% interval)} & \textbf{ordinary} & $\mathbf{R_v}$ \\
+\midrule
+None (median ensemble) & 338 & -- & 0.373 & 0.931 \\
+\addlinespace
+XGBoost without observed climate & 336 & 6 ($-$16 to 39) & 0.369 & 0.926 \\
+XGBoost with shallower trees & 343 & $-$39 ($-$71 to $-$12) & 0.353 & 0.920 \\
+XGBoost with both changes & 342 & $-$34 ($-$64 to $-$9) & 0.357 & 0.911 \\
+LightGBM in place of XGBoost & 341 & 8 ($-$10 to 28) & 0.379 & 0.940 \\
+GRU trained on the quantile loss & 331 & $-$23 ($-$46 to $-$4) & 0.370 & 0.926 \\
+Hierarchical climatology added & 354 & $-$21 ($-$57 to 12) & 0.372 & 0.964 \\
+Surge template added & 368 & $-$44 ($-$96 to 3) & 0.365 & 0.955 \\
+Logarithmic pooling & 312 & 4 ($-$89 to 104) & 0.331 & 0.880 \\
+\addlinespace
+SARIMAX member added$^\dagger$ & 328 & $-$58 ($-$168 to 20) & 0.300 & 0.889 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{Observed climate.} We added temperature, precipitation, drought and lagged climate inputs to the
+boosted model, following the distributed-lag approach used in Brazilian dengue models
+\citep{gasparrini2010,lowe2021}. Removing them changed the ensemble by 5.7 WIS ($-16$ to 39). Alone, XGBoost
+scored 1167 without them and 1191 with them. The model retains two forward-looking climate inputs, a seasonal climate forecast
+and ocean indices. Weather observed at the forecast date says little about conditions a year later.
+
+\textbf{Shallower trees.} A smaller XGBoost configuration, preferred by an internal holdout, gave one of the two
+largest improvements with an interval below zero ($-39$, $-71$ to $-12$). The calibration season rejected it (343 against
+338). The other improvement came from the same configuration without observed climate.
+
+\textbf{A GRU trained on the quantile loss.} The deployed GRU predicts a negative-binomial distribution. A
+variant trained directly on the quantile loss was better alone by 49 WIS, though not distinguishably so
+($-157$ to 58). As a replacement member it improved the ensemble by 23 ($-46$ to $-4$), about the size of the
+rerun spread.
+
+\textbf{Other changes.} Swapping XGBoost for LightGBM made little difference. Pooling each state's climatology toward its region and adding
+the template model lowered pooled WIS, with intervals including zero, but worsened the per-state
+ratio. Logarithmic pooling, the combination rule of the 2024 challenge \citep{araujo2026,carvalho2023},
+improved the calibration season (312 against 338) and the ordinary seasons, and lost in the epidemic (3666
+against 3564).
+
+Together these results show how weak a guide one tuning season is. Our rule allowed only the 2022--23 season to decide changes.
+It would have accepted four of the nine: removing climate inputs, the quantile-loss GRU, logarithmic pooling
+and the SARIMAX member. Only one of the four had a held-out improvement distinguishable from zero. It
+rejected the two shallower-tree variants, whose held-out gains were distinguishable. We
+kept the submitted membership, because choosing now by held-out scores would tune the ensemble to
+the seasons on which it is reported.
+
+\subsection{Models outside the ensemble}\label{sec:extended}
+We built further models, some of them reimplementing approaches used by other challenge teams. The Supporting
+Information (S5 Table) lists them all, and three groups are informative.
+
+The \textbf{surge template} uses no climate or other covariates. It aligns past seasons by their peak, averages them into one
+curve, and forecasts by drawing a peak week and a size. It had the lowest mean WIS of any single model (1170),
+owing to the epidemic (3118). In ordinary seasons its intervals were too wide (65 percent coverage at the 50
+percent level) and the median ensemble beat it by 78 WIS (17 to 143). Conditioning the template on recent
+temperature made it worse (1411).
+
+The \textbf{classical time-series models} show that success in the epidemic alone means little. An early
+Prophet model had the best 2023--24 score of all (2812) and the worst overall (2177), because its trend kept rising after
+the epidemic: its median forecasts averaged 4 times the observed counts in 2024--25 and 11 times in 2025--26. Rebuilding it with flat growth, climate
+regressors and resampled errors improved it to 1520. For SARIMAX, an order chosen on one season did not transfer (1752), and
+choosing the order for each season gave 1528. Other teams entered stronger versions of both families, and
+these were among the best dengue entries in the challenge \citep{imdc2026webinar}.
+
+The \textbf{mechanistic model} resamples epidemic curves fitted to past seasons. It scored 1238 overall, close to
+the median ensemble. Like the surge template it did well in the epidemic (3371) and poorly in 2022--23
+and 2024--25 (468 and 551).
+
+\subsection{For chikungunya, one model was best in every season}\label{sec:chik}
+The same 26 states reported 262{,}093 chikungunya cases in 2024. The virus was introduced to Brazil in 2013, and
+uneven spread and population immunity may explain its recurrence pattern \citep{desouza2023}. LightGBM, a second
+gradient-boosting implementation, was the best forecaster in every season (Table~\ref{tab:chik}). Its mean WIS was 79.1, against 89.3 for
+the median ensemble, so combining it with weaker models only diluted it. The seasons were also more alike
+than for dengue: the 2023--24 WIS was 1.5 times that of 2022--23, against 8.6 times for dengue. LightGBM
+was submitted for this target. We did not test XGBoost for it. The conclusion we draw is limited: a model
+selected for one disease should not be assumed to suit another, even with the same surveillance system and
+pipeline.
+
+\begin{table}[t]
+\centering\small
+\caption{\textbf{Chikungunya results}, 26 states: mean WIS overall and by season, and coverage of the 50 and
+90 percent intervals. The best value in each WIS column is in bold.}
+\label{tab:chik}
+\begin{tabular}{@{}lrrrrrcc@{}}
+\toprule
+ & \multicolumn{5}{c}{\textbf{Mean WIS}} & \multicolumn{2}{c}{\textbf{Coverage (\%)}} \\
+\cmidrule(lr){2-6}\cmidrule(l){7-8}
+\textbf{Model} & all & 2022--23 & 2023--24 & 2024--25 & 2025--26 & 50 & 90 \\
+\midrule
+LightGBM & \textbf{79.1} & \textbf{81.2} & \textbf{120.2} & \textbf{69.2} & \textbf{33.4} & 47 & 88 \\
+Median ensemble & 89.3 & 88.7 & 140.6 & 73.6 & 41.4 & 55 & 87 \\
+Climatological & 92.3 & 94.2 & 142.9 & 75.1 & 43.8 & 56 & 85 \\
+Seasonal-naive & 95.1 & 92.8 & 152.3 & 77.1 & 44.6 & 48 & 88 \\
+Mechanistic & 99.4 & 92.1 & 166.6 & 77.0 & 48.0 & 53 & 85 \\
+Naive & 119.1 & 181.3 & 145.7 & 75.3 & 57.7 & 41 & 80 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{City forecasts were less reliable than state forecasts}\label{sec:city}
+The challenge also invites forecasts for 15 cities (dengue) and 10 cities (chikungunya). We submitted the
+climatological model for both. For dengue its normalized WIS in cities (0.60) matched the same model's score for
+states (0.61). For chikungunya it was worse in cities (0.87 against 0.73). Coverage was poorer for dengue
+cities, where 50 percent intervals contained 39 percent of outcomes, against 48 percent for states
+(Table~\ref{tab:city}). Many city series alternate between long runs of zeros and short outbreaks. For some
+of them the median forecast was zero all year, which is of no practical use, so our submission reported the
+predictive mean as its point forecast. We did not test the machine-learning models at city level.
+
+\begin{table}[t]
+\centering\small
+\caption{\textbf{City-level results} over four seasons. WIS, normalized WIS (nWIS), and coverage of the 50
+and 90 percent intervals.}
+\label{tab:city}
+\begin{tabular}{@{}llrrcc@{}}
+\toprule
+ & & & & \multicolumn{2}{c}{\textbf{Coverage (\%)}} \\
+\cmidrule(l){5-6}
+\textbf{Disease} & \textbf{Model} & \textbf{WIS} & \textbf{nWIS} & 50 & 90 \\
+\midrule
+Dengue (15 cities) & Climatological & 123.3 & 0.601 & 39 & 74 \\
+ & Seasonal-naive & 131.8 & 0.642 & 30 & 85 \\
+ & Naive & 133.5 & 0.650 & 30 & 84 \\
+\addlinespace
+Chikungunya (10 cities) & Climatological & 30.0 & 0.870 & 57 & 80 \\
+ & Seasonal-naive & 30.2 & 0.874 & 50 & 84 \\
+ & Naive & 34.4 & 0.995 & 33 & 75 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Onset, peak and season totals}\label{sec:operational}
+Health planning asks when a season will start, how high it will peak and how many cases it will bring. We
+measured errors in each for the 104 state-seasons (Table~\ref{tab:operational}). No model was best on all of
+them. XGBoost had the smallest onset error (3.6 weeks) and the least biased season total, and the
+climatological model had the smallest error in peak week (4.6 weeks). Every model under-predicted the number of cases in the peak
+week, by 42 percent (XGBoost) to 76 percent (mechanistic) in the median state-season. The median ensemble's
+total was 19 percent too low in the median state-season. Peak intensity was thus harder to forecast than the season
+total for every model.
+
+\begin{table}[t]
+\centering\small
+\caption{\textbf{Errors in onset, peak and season total} for dengue, 104 state-seasons. Onset is the first
+week at 10 percent of the season's own peak. Timing errors are mean absolute errors in weeks. Peak size and
+season total are median log ratios of predicted to observed cases, where 0 is unbiased and negative values are
+under-predictions. The best value in each column is in bold. Recalibration does not change the median
+forecast, so one row represents both three-member ensembles.}
+\label{tab:operational}
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+\textbf{Model} & \textbf{Onset} & \textbf{Peak week} & \textbf{Peak size} & \textbf{Season total} \\
+ & (weeks) & (weeks) & (log ratio) & (log ratio) \\
+\midrule
+Median ensemble & 3.9 & 4.9 & $-$0.73 & $-$0.21 \\
+XGBoost & \textbf{3.6} & 5.3 & \textbf{$-$0.55} & \textbf{$-$0.01} \\
+Climatological & 4.1 & \textbf{4.6} & $-$0.87 & $-$0.32 \\
+GRU & 4.5 & 5.3 & $-$0.65 & $-$0.15 \\
+Mechanistic & 4.1 & 5.0 & $-$1.45 & $-$0.83 \\
+Seasonal-naive & 4.2 & 4.8 & $-$0.82 & $-$0.30 \\
+Naive & 4.9 & 17.4 & $-$1.13 & $-$0.14 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{The organizers' independent evaluation}\label{sec:official}
+The results so far come from our own pipeline. The organizers scored all submitted validation forecasts
+separately \citep{imdc2026results}, against a Bayesian reference model without covariates. Their
+measure, $R_v$, is a model's mean WIS divided by the reference's in one state and season, so values below 1
+beat the reference. Our submitted median ensemble was one of five models they reported as beating the
+reference stably. Its geometric-mean $R_v$ was 0.932, and it beat the reference in 20 of 26 states, more than
+the other four (16 to 18). The five were close, with means from 0.891 to 0.932.
+
+We reproduced this evaluation from the predictions stored on the challenge platform for all 43 registered
+models. Our submission scored 0.933 with 20 states below 1, in agreement with the official figures. By
+season it scored 0.952, 0.944, 0.832 and 1.014, so it lost narrowly in the partly observed fourth season.
+States where it did worse than the reference over the four seasons were Goi\'as, Roraima, Amazonas, Maranh\~ao, Piau\'i and Rio
+Grande do Sul. The corrected pipeline of this paper gives nearly the same result (0.931, 18 states). For chikungunya our
+submission scored 0.723 with 19 states below 1, third of the 12 complete submissions.
+
+One team's SARIMAX model did better than any of our submissions, with an $R_v$ of 0.853 and 21 states below 1. Its
+advantage lay mostly in the median. Its 90 percent intervals were 24 percent narrower than ours at the same 83
+percent coverage, and its absolute error was 9 percent lower. Rescaling intervals cannot supply a better
+median. This is the reason we tested a SARIMAX member (Section~\ref{sec:posthoc}).
+
+\subsection{The 2026--27 forecast and its dependence on El Ni\~no}\label{sec:elnino}
+We submitted a forecast for 2026--27 in September 2026, issued with data up to June 2026. Summed over state medians it predicts 1.09
+million cases in the 26 states, 1.74 times the organizers' ensemble (0.62 million). The organizers noted that our forecast responds to the
+developing El Ni\~no more strongly than others \citep{imdc2026results}. To measure this, we
+repeated the prediction with the climate inputs set to neutral and all fitted models unchanged. Only XGBoost
+uses these inputs. With a neutral El Ni\~no index, its own total fell from 1.79 to 0.78 million, and the ensemble's fell
+to 0.77 million. El Ni\~no thus raises our national forecast by 42 percent and accounts for 69 percent of
+its excess over the organizers' ensemble. Removing the other ocean indices and the seasonal climate forecast as
+well changed little more (0.75 million). The effect was largest in the South and Southeast, with a
+factor of 2.9 in Rio Grande do Sul, and small in the North (at most 1.18, in Rond\^onia).
+
+Part of the excess has another source. With a neutral index our forecast is still 1.23 times the organizers'
+ensemble, because the GRU, which has no El Ni\~no input, projects high totals from recent incidence in the same states. Our
+total is close to that of the organizers' reference model, which uses no covariates and predicts about 1.02 million cases. For
+chikungunya, a neutral index lowers our LightGBM forecast by 16 percent, from 60{,}488 to 51{,}067
+cases, against 53{,}261 for the organizers' ensemble.
+
+This response rests on little evidence. The index had risen to 1.10 by June 2026. The only comparable June in the
+training data is 2015 (1.55), which preceded a large season; in June 2023, before the record epidemic, it was
+0.36. The 2026--27 season will be the first real test. The per-quantile median limits the
+exposure: a 2.3-fold response in one member became a 1.4-fold response in the ensemble.
+
+After the corrections of Section~\ref{sec:corrections} we also regenerated this forecast, for comparison only. The submitted
+version stands. The corrected ensemble total is 0.98 million, 10 percent lower, mainly because the retrained GRU predicts 0.88
+million in place of 1.09 million. The XGBoost total rose from 1.79 to 2.40 million once its climate inputs were up to
+date, almost entirely because its forecast for S\~ao Paulo doubled to 1.14 million cases. The ensemble's forecast for S\~ao Paulo
+changed by only 1 percent. One member's forecast can thus move by hundreds of thousands of cases when its inputs are
+updated, and the median protects the ensemble from such a jump as long as the other two members do not follow it.
+
+
+\section{Discussion}
+
+\subsection{Calibration data must be cut at each forecast date}
+The leak we found belongs to a known family. Using information that is unavailable at prediction time is one of the
+forms of leakage catalogued across machine-learning-based science \citep{kapoor2023}. Its cause here is
+specific to long horizons. A forecast issued in June covers a season that starts in October, and the
+previous season is still in progress when it is issued. Any quantity tuned on complete past seasons,
+such as a widening factor, an ensemble weight or a choice of model, then draws on weeks that were still
+in the future. Separating the seasons used for tuning from those used for testing does not prevent this,
+because the two overlap in time. The remedy is a date rule: whatever is tuned for a forecast may use only
+outcomes observed by that forecast's own date. Checking the rule takes one comparison of dates.
+
+Three features made the error hard to see. The gain was moderate, 5 to 6 percent. It agreed with
+expectation, since recalibration reliably improved 27 influenza forecasting models \citep{rumack2022}. It
+also appeared in every training run with an interval excluding zero. Bootstrap intervals and repeated
+runs measure sampling and training variation, and neither can reveal a bias that all runs share. The
+size of the effect matters as well: the leak was larger than the effect of every change in Table~\ref{tab:ablation}.
+
+Our result does not show that recalibration is ineffective in general. It shows that 37 weeks of one ordinary
+season were too little to learn how to widen intervals for a record epidemic. Methods that update
+continuously as new outcomes arrive \citep{gibbs2021,zaffran2022} address distribution shift directly, but
+a single annual forecast gives them few chances to update. Recalibration should become testable as further challenge
+seasons accumulate.
+
+\subsection{What four seasons can and cannot establish}
+Two findings were stable. Rankings changed with the season, and the network that was among the best in two ordinary seasons
+failed in the epidemic in every run. A model chosen for its average in ordinary years can therefore be the least reliable in the year that matters
+most. Combining models limited this risk: the median ensemble was never the worst model in any season
+and beat the simple baselines overall. This agrees with evidence from influenza, COVID-19 and dengue
+forecasting \citep{reich2019,cramer2022,sherratt2023,wu2025}. An untrained median is also a sensible default when
+component performance is unstable \citep{ray2023}. Four seasons, one of them extreme, describe that
+situation.
+
+Most finer distinctions were not stable. On overall mean WIS the median ensemble could not be separated from any of its three members,
+and the best mean score in Table~\ref{tab:leaderboard} belongs to a post hoc variant. The spread between GRU reruns exceeded the
+effect of most changes we tested. A rule that seemed conservative, deciding every change on one
+season, accepted changes that did not help later and rejected two that did. The 2024 challenge met the same
+problem: its pooled ensembles gave most weight to models that had done well in 2023 and 2024, and
+they overestimated the 2025 season in three of five states \citep{araujo2026}. Small gains reported from a few
+seasons, including ours, should be read with this in mind. Stochastic models should be rerun, and the
+spread between runs should be published beside the gain.
+
+\subsection{Choosing a score is choosing a user}
+The best model changed when we changed how scores were averaged across states of very different size. Neither
+choice is wrong. Mean WIS answers a national planner's question: where will the largest absolute errors in expected cases
+fall? A per-state ratio answers the question of a state health secretary, for whom the size of
+S\~ao Paulo is irrelevant. Conformal recalibration made this concrete, since it slightly improved the first
+score and worsened the second by 7 percent. Interval scores have been used to compare forecasters since the
+COVID-19 forecast hubs \citep{bracher2021,cramer2022}, often as relative scores that adjust for difficulty.
+We recommend that challenges report one magnitude-weighted and one per-location score, and that teams state in advance which
+one they tune for.
+
+\subsection{Simple methods, covariates and horizon}
+Simple methods were hard to beat. A climatological model and two models that resample past seasons
+came within 3 percent of the median ensemble's mean WIS or improved on it. Combinations of simple methods have also done well in general forecasting
+competitions \citep{makridakis2020}. On monthly dengue counts in Sierra Leone, an autoregressive count model
+predicted the distribution of cases more accurately than a recurrent network with a negative-binomial output, close in design to
+our GRU \citep{sesay2026}. The largest gain that we found from adding a model came from the
+weakest member. SARIMAX scored poorly alone and still improved the median in every run, because its errors fell in different
+seasons. Average accuracy is thus a poor criterion for choosing ensemble members.
+
+How a model builds its intervals explained its behavior better than its class did. Models that resample whole past seasons,
+the surge template and the mechanistic model, have wide intervals (65 and 55 percent coverage at the 50
+percent level). They pay for that width in ordinary seasons and lose less in an epidemic. The two GRU variants derive
+narrow intervals from a fitted model (30 and 37 percent coverage), which pays in ordinary seasons and is costly in an epidemic. This
+is a trade-off, so one position in a ranking describes a forecasting model poorly.
+
+Observed weather did not help our models. This agrees with the 2024 challenge, where models with meteorological inputs were not consistently ranked
+higher \citep{araujo2026}. It does not contradict the established links between
+climate and dengue, which act with delays of a few months \citep{lowe2018,lowe2021}. At 16 to 67
+weeks ahead, most target weeks lie beyond those delays. Inputs that describe the future, such as a seasonal climate forecast
+or a persistent ocean index, are more plausible at this range. Section~\ref{sec:elnino} shows that
+they can also dominate a forecast on the strength of very few past events.
+
+\subsection{Limitations}
+The study has six main limitations. First, there are only four seasons, and the fourth is observed for 38
+of 52 weeks. Comparisons that rest on it may change when it is complete. Second, our bootstrap treats state-seasons as
+independent units. Neighboring states share epidemics, so the true uncertainty is probably larger, and we did not
+adjust for the number of comparisons. Third, membership of the median ensemble was chosen on the
+complete 2022--23 season, including the 15 weeks that recalibration may no longer use. We have not
+estimated the effect of this remaining overlap on the 2023--24 scores. Fourth, the size-aware rule and
+the SARIMAX member were developed after the validation results were known.
+
+Fifth, reported cases are an imperfect record. Summing municipalities to states hides differences in timing within a
+state. The 2024 organizers also noted that cases of Oropouche fever, which has similar symptoms and expanded
+that year, may have been reported as dengue \citep{araujo2026}. Our data cannot separate the two. Sixth, all models were
+built by one team for one country. Differences between model families reflect our implementations, and other
+teams' SARIMAX and Prophet models did better than ours.
+
+\subsection{Conclusion}
+Model choice for full-season dengue forecasts in Brazil depended on the season, the score, the disease and
+the spatial scale, and no single model was best under all of them. A plain median of three different models avoided the worst failure, could not
+be separated from its best member on average, and beat an independent reference model. Our most instructive result was a
+correction: a recalibration gain that looked consistent and statistically clear came from 15 weeks of
+future data. Forecast evaluations with long lead times are open to the same error wherever tuning and
+forecasting seasons overlap.
+
+Three practices would make such evaluations more reliable. Calibration data should be cut at each forecast's own date, and an
+automated test should enforce it. A magnitude-weighted score and a per-location score should appear side by
+side. Stochastic models should be repeated, and gains smaller than the spread between runs should not be
+claimed. For Brazil, the next evidence will come from the 2026--27 season. Our submitted forecast and the two
+variants committed in November 2026 are public, and we will score them against each other when the season ends in October
+2027. Beyond that, Bayesian models that share information between states and include delayed climate effects
+\citep{held2005,meyer2017,lowe2021} are the most promising members to add, because their errors may differ from those of the
+models used here.
+
+\section{Materials and methods}\label{sec:methods}
+
+\subsection{Pipeline}\label{sec:pipeline-overview}
+Fig~\ref{fig:pipeline} shows the pipeline for the dengue state forecasts. Weekly case and covariate data are cut at each season's
+training cutoff before any model can read them. Each model family is then fitted separately for each
+season. The outputs of the climatological, XGBoost and GRU models are combined by the median at each quantile level,
+and recalibrated variants are derived from that ensemble. Every stage produces the same nine quantiles
+per location and week, and final forecasts are checked for negative values, crossing quantiles and missing
+weeks. The other three tracks (chikungunya in states, and dengue and chikungunya in cities) follow the
+same steps and submit a single model: LightGBM for chikungunya in states and the climatological model for cities.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.98\textwidth]{paper_pipeline.png}
+\caption{\textbf{Pipeline for the dengue state forecasts.} Data are cut at each forecast date, four model families are fitted
+separately for each season, and three of them are combined by the median at each quantile level. The
+recalibration step uses only calibration-season weeks observed by the forecast date. The mechanistic model is a
+comparison and not an ensemble member.}
+\label{fig:pipeline}
+\end{figure}
+
+\subsection{Data and targets}\label{sec:methods-data}
+Weekly reported dengue and chikungunya cases per municipality (2010 to June 2026) come from Infodengue, which
+harmonizes notification data \citep{codeco2018}. We summed them to the 26 states required by the challenge. Covariates
+distributed by the challenge are weekly climate reanalysis (temperature, precipitation, humidity,
+pressure), a seasonal climate forecast, ocean indices (El Ni\~no--Southern Oscillation, Indian Ocean Dipole and Pacific
+Decadal Oscillation), yearly population, and the climate type and biome of each municipality. The target is the weekly case
+count over the season, given as the quantiles 0.025, 0.05, 0.10, 0.25, 0.50, 0.75, 0.90, 0.95 and
+0.975.
+
+\subsection{Backtest and date rules}\label{sec:methods-backtest}
+The training cutoffs of the four seasons are 19 June 2022, 18 June 2023, 16 June 2024 and 15 June 2025. Fifteen weeks separate
+each cutoff from the first target week, which imitates the delay between issuing a forecast and the start of the season. We
+enforce three rules in shared code. All covariates are cut at the training cutoff. Lagged and rolling inputs are computed
+from the continuous history up to the cutoff. Anything tuned on past forecasts uses only calibration-season weeks
+dated on or before the cutoff of the season being forecast. Automated tests check all three. The third rule was
+added when we found the leak of Section~\ref{sec:leak}. Results for the 2022--23
+season itself are therefore in-sample for the recalibrated variants, and for this reason we report held-out scores
+separately.
+
+\subsection{Scoring}\label{sec:methods-scoring}
+Forecasts are scored by the weighted interval score (WIS),
+\[
+\mathrm{WIS}(F,y)=\frac{1}{K+\tfrac12}\Big[\tfrac12\,|y-m|+\sum_{k=1}^{K}\frac{\alpha_k}{2}\,
+\mathrm{IS}_{\alpha_k}(\ell_k,u_k,y)\Big],
+\]
+where $y$ is the observed count, $m$ is the predictive median and $K=4$ is the number of central intervals. The
+interval score $\mathrm{IS}_{\alpha}(\ell,u,y)$ is the width $u-\ell$ plus $2/\alpha$ times the distance by which $y$ falls outside
+$[\ell,u]$. This score is proportional to the mean quantile loss over the nine quantiles and approximates the continuous ranked
+probability score \citep{gneiting2007,bracher2021}. As an example with two intervals, take $m=10$, a 50 percent interval
+$[6,14]$, a 90 percent interval $[2,20]$ and $y=15$. The median term is $\tfrac12\cdot 5=2.5$. The 50 percent interval gives
+$\mathrm{IS}=8+4\cdot 1=12$, weighted by 0.25 to 3. The 90 percent interval gives 18, weighted by 0.05 to
+0.9. The score is $(2.5+3+0.9)/2.5=2.56$. Tests check our implementation against this value, an independent quantile-loss
+calculation and the challenge platform's own scorer.
+
+We report four further measures. Interval coverage is the share of outcomes inside an interval. The WIS decomposition splits the score into
+width and into penalties for outcomes above and below the interval. Normalized WIS is the sum of WIS divided by the sum of
+cases, the challenge's headline metric. The ratio $R_v$ is a model's mean WIS in a state and season divided by that of the organizers' reference
+model. We summarize it by the geometric mean over seasons and states, as the organizers do.
+
+\subsection{Uncertainty}\label{sec:methods-uncertainty}
+Weekly errors within a state and season are strongly dependent, so single weeks cannot be resampled as
+if they were independent. We used a block bootstrap \citep{kunsch1989} in which one block is a complete
+state-season. Blocks were drawn with replacement 10{,}000 times, from 104 for all seasons, 78 for the held-out seasons or
+ordinary seasons, and 26 for a single season. Paired comparisons used the same blocks for both models. We report the 2.5th and
+97.5th percentiles. We preferred this to the Diebold-Mariano test \citep{diebold1995}, which is designed for one long
+series of forecast errors, because our panel is 26 short series with one season far harder than the rest.
+
+To measure training variation, we trained the GRU three more times with different random seeds and repeated the full analysis for each run. The main run
+was trained on a central processor and the three reruns on a graphics processor. The other models were unchanged.
+
+\subsection{Models}\label{sec:methods-models}
+\textbf{Baselines.} The naive model repeats the last observed value, with quantiles from past
+changes over the same horizon. The seasonal-naive model uses past values for the same epidemiological week. The climatological model takes the quantiles
+of past counts in a five-week window centered on each week, separately for each state.
+
+\noindent\textbf{Gradient boosting.} Four official seasons are too few to train a tree model. We therefore built a panel in which every
+Sunday from about 2014 onward is a forecast origin and every horizon from 1 to 67 weeks is a row, always within
+the cut history. Inputs are lagged and rolling cases, season, climate, ocean indices, seasonal climate forecasts and
+static state features known at the origin. We compared XGBoost \citep{chen2016}, with one model for all nine quantiles, and
+LightGBM \citep{ke2017}, with one model per quantile, on the same panel. The dengue ensemble uses XGBoost. Both adjust their quantiles by conformalized quantile regression on a held-out part of the
+training panel \citep{romano2019}.
+
+\noindent\textbf{Recurrent network.} The GRU \citep{cho2014} is one global network for all states with a learned vector for each
+state. It outputs the mean and dispersion of a negative-binomial distribution, which allows more variation than a
+Poisson distribution. Each run trains five networks from different seeds \citep{lakshminarayanan2017} and averages
+their quantiles.
+
+\noindent\textbf{Mechanistic model.} Richards growth curves \citep{richards1959} are fitted to each past season of each state. Forecasts resample these
+fitted epidemics and add negative-binomial observation noise.
+
+\noindent\textbf{Ensembles.} The main ensemble is the median of its members' quantiles at each level. Averaging quantiles in this way
+(Vincentization) keeps the typical shape of the members' distributions \citep{ratcliff1979}, and compared with averaging
+probabilities it gives sharper forecasts \citep{lichtendahl2013}. We also tested weights proportional to each member's
+inverse mean WIS on the calibration weeks. The Supporting Information gives inputs, settings and the additional
+models.
+
+\subsection{Conformal recalibration}\label{sec:methods-conformal}
+For each central interval with nominal coverage $L$, lower and upper bounds $\ell_L$ and $u_L$ and median $m$, we compute how
+far the interval would have to be stretched to just reach each past outcome: $r=(y-m)/(u_L-m)$ if $y>m$ and
+$r=(m-y)/(m-\ell_L)$ if $y<m$. The factor $s_L$ is the $L$-quantile of $r$ over the calibration weeks. New intervals are
+stretched around the median by $s_L$, and the quantiles are sorted if they cross. The median never changes. This is a multiplicative form of conformalized quantile
+regression \citep{romano2019}. For the 2023--24 forecast the calibration weeks are the 37 weeks of the 2022--23 season observed by 18 June 2023. For
+later forecasts they are the complete season.
+
+\subsection{Size-aware recalibration}\label{sec:methods-sizeaware}
+Let $z_u$ be the logarithm of state $u$'s mean weekly cases from 2015 to June 2022, standardized over the 26 states. Each quantile $q$ of a forecast with
+median $m$ becomes
+\[
+\exp\{\log(1+m)+s_u[\log(1+q)-\log(1+m)]\}-1,\qquad s_u=\min\{1.4,\max\{0.4,\,a+b\,z_u\}\}.
+\]
+The median is unchanged, and $s_u$ below 1 narrows the intervals while $s_u$ above 1 widens them. The values of $a$ (0.50 to 1.50) and $b$ ($-0.20$ to 0.40) are
+chosen on a grid with steps of 0.05. The criterion is the smallest mean over states of the logarithm of state mean WIS on the calibration weeks, provided that the
+pooled mean WIS does not increase. The choice $a=1$, $b=0$ changes nothing and is always allowed. The size measure was
+used for the 2026--27 forecast without change.
+
+\subsection{Corrections to earlier versions}\label{sec:corrections}
+Earlier public versions of this work reported a gain from conformal recalibration. This version withdraws it (Section~\ref{sec:leak}). During the same review we corrected three
+programming errors. The climatological window was shifted one week early. The GRU was trained on inputs ending one week before the
+forecast date but received inputs ending on that date when forecasting. Cached input features were not rebuilt after
+data updates. Correcting these errors changed the ensembles' mean WIS by at most 0.6 percent. Our earlier paired bootstrap intervals
+resampled single weeks and were too narrow, and all intervals here resample complete state-seasons. The submitted forecasts were
+produced before these corrections, and Section~\ref{sec:official} gives scores for both the submitted and the corrected versions.
+
+\subsection{Reproducibility}
+All code, backtests, state-level scores and submitted forecasts are public. The test suite covers date rules, scoring and
+every model family, and a manifest records the data and code behind each result. Results are reproducible for a fixed random seed on the same
+hardware and thread count. The Supporting Information contains input lists, model settings, additional tables and the EPIFORGE 2020 reporting
+checklist \citep{pollett2021}.
+
+\section*{Data and code availability}
+The pipeline was developed by team Neural Earth for the 3rd Infodengue-Mosqlimate Dengue Challenge. Code, backtests, figures and
+validated submissions are available at \url{https://github.com/kamrul28890/3rd_imdc_purdue_neuralearth}. The surveillance and covariate data
+are distributed by the challenge through the Mosqlimate platform.
+
+\section*{Author contributions}
+Conceptualization, methodology, software, formal analysis, investigation, visualization, and writing
+of the original draft: M.K.K. Validation, data curation, and writing (review and editing): E.J.E. and
+A.A.H. All authors read and approved the final manuscript.
+
+\section*{Competing interests}
+The authors have declared that no competing interests exist.
+
+\section*{Funding}
+The authors received no specific funding for this work.
+
+\section*{Ethics statement}
+This study used aggregate, publicly available disease-surveillance and covariate data distributed
+through the Infodengue and Mosqlimate platforms. No individual-level data were used and no ethical
+approval was required.
+
+\section*{AI usage}
+Development of the analysis pipeline, statistical methods, code, and portions of this manuscript
+was assisted by Claude (Anthropic), an AI assistant, under the direction and review of the human
+authors. All methodological decisions, interpretations, and conclusions are the responsibility of
+the human authors, who reviewed and verified the code, analyses, and results.
+
+\section*{Acknowledgments}
+We thank the organizers of the Infodengue--Mosqlimate Dengue Challenge and the Infodengue and
+Mosqlimate teams for curating and distributing the data.
+
+\bibliographystyle{unsrtnat}
+\begin{thebibliography}{99}
+\small
+\bibitem{bhatt2013} Bhatt S, Gething PW, Brady OJ, Messina JP, et al. The global distribution and burden of dengue. \emph{Nature} 496:504--507 (2013).
+\bibitem{messina2019} Messina JP, Brady OJ, Golding N, Kraemer MUG, et al. The current and future global distribution and population at risk of dengue. \emph{Nat Microbiol} 4:1508--1515 (2019).
+\bibitem{colon2021} Col\'on-Gonz\'alez FJ, Sewe MO, Tompkins AM, et al. Projecting the risk of mosquito-borne diseases in a warmer and more populated world. \emph{Lancet Planet Health} 5(7):e404--e414 (2021).
+\bibitem{lowe2021} Lowe R, Lee SA, O'Reilly KM, et al. Combined effects of hydrometeorological hazards and urbanisation on dengue risk in Brazil. \emph{Lancet Planet Health} 5(4):e209--e219 (2021).
+\bibitem{araujo2026} Araujo EC, Carvalho LM, Coelho FC, et al. Leveraging probabilistic forecasts for dengue preparedness and control: the 2024 Dengue Forecasting Sprint in Brazil. \emph{Proc Natl Acad Sci USA} 123(7):e2508989123 (2026).
+\bibitem{gneiting2014} Gneiting T, Katzfuss M. Probabilistic forecasting. \emph{Annu Rev Stat Appl} 1:125--151 (2014).
+\bibitem{johansson2019} Johansson MA, Apfeldorf KM, Dobson S, et al. An open challenge to advance probabilistic forecasting for dengue epidemics. \emph{Proc Natl Acad Sci USA} 116(48):24268--24274 (2019).
+\bibitem{cramer2022} Cramer EY, Ray EL, Lopez VK, et al. Evaluation of individual and ensemble probabilistic forecasts of COVID-19 mortality in the United States. \emph{Proc Natl Acad Sci USA} 119(15):e2113561119 (2022).
+\bibitem{benjarattanaporn2026} Benjarattanaporn P, Adewo D, Sutton A, Lee A, Dodd PJ. Dengue forecasting models: a systematic review and network meta-analysis of relative performance. \emph{medRxiv} 2026.02.18.26346534 (2026).
+\bibitem{wu2025} Wu S, Meyer AG, Clemente L, Stolerman LM, Lu F, Majumder A, Verbeeck R, Masyn S, Santillana M. Ensemble approaches for short-term dengue fever forecasts: a global evaluation study. \emph{Proc Natl Acad Sci USA} 122:e2422335122 (2025).
+\bibitem{freitas2025} Freitas LP, da Cruz Ferreira DA, Lana RM, C\^amara DCP, Portella TP, Carvalho MS, et al. A statistical model for forecasting probabilistic epidemic bands for dengue cases in Brazil. \emph{Infect Dis Model} 10(4):1479--1487 (2025).
+\bibitem{kapoor2023} Kapoor S, Narayanan A. Leakage and the reproducibility crisis in machine-learning-based science. \emph{Patterns} 4(9):100804 (2023).
+\bibitem{bouthillier2021} Bouthillier X, Delaunay P, Bronzi M, et al. Accounting for variance in machine learning benchmarks. arXiv:2103.03098 (2021).
+\bibitem{bosse2023} Bosse NI, Abbott S, Cori A, et al. Scoring epidemiological forecasts on transformed scales. \emph{PLoS Comput Biol} 19(8):e1011393 (2023).
+\bibitem{romano2019} Romano Y, Patterson E, Cand\`es EJ. Conformalized quantile regression. \emph{Adv Neural Inf Process Syst} 32 (2019).
+\bibitem{gasparrini2010} Gasparrini A, Armstrong B, Kenward MG. Distributed lag non-linear models. \emph{Stat Med} 29(21):2224--2234 (2010).
+\bibitem{carvalho2023} Carvalho LM, Villela DAM, Coelho FC, Bastos LS. Bayesian inference for the weights in logarithmic pooling. \emph{Bayesian Anal} 18(1):223--251 (2023).
+\bibitem{imdc2026webinar} Infodengue-Mosqlimate Dengue Challenge. IMDC 2026 Validation Round: First-Phase Results (webinar). 31 July 2026. \url{https://www.youtube.com/watch?v=m96WaySHznw}.
+\bibitem{desouza2023} de Souza WM, de Lima STS, Sim\~oes Mello LM, et al. Spatiotemporal dynamics and recurrence of chikungunya virus in Brazil: an epidemiological study. \emph{Lancet Microbe} 4(5):e319--e329 (2023).
+\bibitem{imdc2026results} Coelho FC. Resultados gerais do IMDC 2026 [results presentation]. In: Webinar: Preparing for the dengue season 2027. Fiocruz VideoSa\'ude; 7 Nov 2026. Available from: \url{https://www.youtube.com/watch?v=J4qQhNQx5ys}.
+\bibitem{rumack2022} Rumack A, Tibshirani RJ, Rosenfeld R. Recalibrating probabilistic forecasts of epidemics. \emph{PLoS Comput Biol} 18(12):e1010771 (2022).
+\bibitem{gibbs2021} Gibbs I, Cand\`es EJ. Adaptive conformal inference under distribution shift. \emph{Adv Neural Inf Process Syst} 34 (2021).
+\bibitem{zaffran2022} Zaffran M, F\'eron O, Goude Y, Josse J, Dieuleveut A. Adaptive conformal predictions for time series. \emph{Proc 39th Int Conf Machine Learning (PMLR)} 162 (2022).
+\bibitem{reich2019} Reich NG, Brooks LC, Fox SJ, et al. A collaborative multiyear, multimodel assessment of seasonal influenza forecasting in the United States. \emph{Proc Natl Acad Sci USA} 116(8):3146--3154 (2019).
+\bibitem{sherratt2023} Sherratt K, Gruson H, Grah R, et al. Predictive performance of multi-model ensemble forecasts of COVID-19 across European nations. \emph{eLife} 12:e81916 (2023).
+\bibitem{ray2023} Ray EL, Brooks LC, Bien J, et al. Comparing trained and untrained probabilistic ensemble forecasts of COVID-19 cases and deaths in the United States. \emph{Int J Forecast} 39(3):1366--1383 (2023).
+\bibitem{bracher2021} Bracher J, Ray EL, Gneiting T, Reich NG. Evaluating epidemic forecasts in an interval format. \emph{PLoS Comput Biol} 17(2):e1008618 (2021).
+\bibitem{makridakis2020} Makridakis S, Spiliotis E, Assimakopoulos V. The M4 competition: 100,000 time series and 61 forecasting methods. \emph{Int J Forecast} 36(1):54--74 (2020).
+\bibitem{sesay2026} Sesay MM, Ngunyi A, Imboga H. Probabilistic forecasting of monthly dengue cases using epidemiological and climate signals: a BiLSTM-negative binomial model versus mechanistic and count-model baselines. \emph{PLOS Glob Public Health} 6(3):e0005404 (2026).
+\bibitem{lowe2018} Lowe R, Gasparrini A, Van Meerbeeck CJ, et al. Nonlinear and delayed impacts of climate on dengue risk in Barbados: a modelling study. \emph{PLoS Med} 15(7):e1002613 (2018).
+\bibitem{held2005} Held L, H\"ohle M, Hofmann M. A statistical framework for the analysis of multivariate infectious disease surveillance counts. \emph{Stat Model} 5(3):187--199 (2005).
+\bibitem{meyer2017} Meyer S, Held L, H\"ohle M. Spatio-temporal analysis of epidemic phenomena using the R package surveillance. \emph{J Stat Softw} 77(11):1--55 (2017).
+\bibitem{codeco2018} Code\c{c}o CT, Villela DAM, Coelho FC, et al. InfoDengue: a nowcasting system for the surveillance of arboviruses in Brazil. \emph{Rev Epidemiol Sante Publique} 66:S386 (2018).
+\bibitem{gneiting2007} Gneiting T, Raftery AE. Strictly proper scoring rules, prediction, and estimation. \emph{J Am Stat Assoc} 102(477):359--378 (2007).
+\bibitem{kunsch1989} K\"unsch HR. The jackknife and the bootstrap for general stationary observations. \emph{Ann Stat} 17(3):1217--1241 (1989).
+\bibitem{diebold1995} Diebold FX, Mariano RS. Comparing predictive accuracy. \emph{J Bus Econ Stat} 13(3):253--263 (1995).
+\bibitem{chen2016} Chen T, Guestrin C. XGBoost: a scalable tree boosting system. \emph{Proc 22nd ACM SIGKDD Int Conf Knowledge Discovery and Data Mining} 785--794 (2016).
+\bibitem{ke2017} Ke G, Meng Q, Finley T, et al. LightGBM: a highly efficient gradient boosting decision tree. \emph{Adv Neural Inf Process Syst} 30 (2017).
+\bibitem{cho2014} Cho K, van Merri\"enboer B, Gulcehre C, et al. Learning phrase representations using RNN encoder-decoder for statistical machine translation. \emph{Proc EMNLP} (2014).
+\bibitem{lakshminarayanan2017} Lakshminarayanan B, Pritzel A, Blundell C. Simple and scalable predictive uncertainty estimation using deep ensembles. \emph{Adv Neural Inf Process Syst} 30 (2017).
+\bibitem{richards1959} Richards FJ. A flexible growth function for empirical use. \emph{J Exp Bot} 10(2):290--301 (1959).
+\bibitem{ratcliff1979} Ratcliff R. Group reaction time distributions and an analysis of distribution statistics. \emph{Psychol Bull} 86(3):446--461 (1979).
+\bibitem{lichtendahl2013} Lichtendahl KC, Grushka-Cockayne Y, Winkler RL. Is it better to average probabilities or quantiles? \emph{Manage Sci} 59(7):1594--1611 (2013).
+\bibitem{pollett2021} Pollett S, Johansson MA, Reich NG, et al. Recommended reporting items for epidemic forecasting and prediction research: the EPIFORGE 2020 guidelines. \emph{PLoS Med} 18(10):e1003793 (2021).
+\end{thebibliography}
+
+\end{document}

@@ -33,6 +33,8 @@ email_to_organizers.md
 
 # LaTeX build artifacts (pdflatex, not tectonic, leaves these behind)
 paper/*.aux
+paper/*.fls
+paper/*.fdb_latexmk
 paper/*.log
 paper/*.out
 paper/*.nav

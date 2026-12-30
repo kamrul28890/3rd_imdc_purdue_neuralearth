@@ -143,13 +143,13 @@ relative WIS:
 
 | Track | Model chosen |
 |-------|--------------|
-| **Dengue, state** | Unweighted quantile-median **ensemble** of climatological + LightGBM + GRU, with conformal recalibration |
+| **Dengue, state** | Unweighted quantile-median **ensemble** of climatological + XGBoost + GRU (validation round: no recalibration; 2026-27 forecast: with conformal recalibration) |
 | **Chikungunya, state** | **LightGBM** quantile regression (dominates every fold; the ensemble dilutes it) |
 | **Dengue / chikungunya, cities** | **Climatological-quantile** model (geography-agnostic; strongest at city level) |
 
 > **What was actually submitted for validation vs. now.** The dengue-state conformal
-> recalibration step above was implemented and evaluated (it's what produces the Results table's
-> "Ensemble + conformal recalibration" row) but was not wired into the script that generated the
+> recalibration step above was implemented and evaluated (it's the Results table's
+> "Conformal ensemble" row) but was not wired into the script that generated the
 > actual validation-phase submission (fold 1–4, seasons 2022–23…2025–26) — that submission used
 > the plain ensemble instead. Caught after the validation phase closed and its results webinar
 > (2026-07-31) had already run, so it's documented here rather than corrected on an
@@ -170,10 +170,11 @@ official validation seasons (2022–23, 2023–24, 2024–25, 2025–26).
 - **Mechanistic** — a compartmental/renewal-style model producing bootstrap trajectories with a
   negative-binomial observation model.
 - **Ensemble** — per-quantile median (Vincentization) of the member quantiles, followed by
-  **conformal recalibration** of the tails (the single largest accuracy gain; see §8).
+  **conformal recalibration** of the tails (no accuracy gain once a calibration leak is removed; see [Results](#results)).
 
 Full methodology, per-fold analysis, and the WIS scale-dependence findings are in
-`reports/modeling_results_report.pdf` and the manuscript (`paper/imdc_paper.pdf`). Every step is
+the manuscript (`paper/imdc_paper_v2.pdf`; `paper/CHANGES_v2.md` lists what changed).
+`reports/modeling_results_report.pdf` and `paper/imdc_paper.pdf` predate the December 2026 corrections. Every step is
 reproducible with `make reproduce`.
 
 ---
@@ -216,8 +217,8 @@ central intervals**. Uncertainty is produced natively per model and then combine
 - **GRU** — a negative-binomial predictive head, ensembled over 5 seeds.
 - **Mechanistic** — bootstrap trajectories with a negative-binomial observation model.
 - **Ensemble** — per-quantile **median (Vincentization)** of the member quantiles, followed by a
-  **conformal recalibration** step (multiplicative CQR widening factors tuned on held-out
-  validation folds) that corrects residual over-confidence in the tails.
+  **conformal recalibration** step (multiplicative widening factors tuned on 2022-23 weeks observed by each
+  forecast date) that raises tail coverage.
 
 Interval **nesting** (50 ⊂ 80 ⊂ 90 ⊂ 95) and **non-negativity** are enforced, and every file is
 validated against the platform schema before upload (`src/imdc/submission/validate.py`).
@@ -242,25 +243,35 @@ for the tagged release accompanying the resulting publication.
 
 ## Results
 
-Backtest over 26 states × 4 seasons (2022–23 … 2025–26). Mean Weighted Interval Score (WIS) and
-official normalized WIS (Σ WIS / Σ cases), both lower-is-better:
+Dengue backtest over 26 states × 4 seasons (2022–23 … 2025–26). Mean Weighted Interval Score (WIS) and
+normalized WIS (Σ WIS / Σ cases), both lower is better. "Held-out" excludes 2022–23, the season used
+for calibration. "Ordinary" excludes 2023–24, the season of the 2024 epidemic.
 
-| Model | WIS | normWIS | Coverage 50/80/90/95 |
-|---|---|---|---|
-| **Ensemble + conformal recalibration** | **1216** | **0.555** | 47/76/88/93% |
-| Ensemble (Vincentization) | 1281 | 0.585 | 46/76/84/88% |
-| Ensemble (inverse-WIS) | 1287 | 0.588 | 48/76/86/89% |
-| LightGBM (CQR) | 1299 | 0.593 | 51/81/89/93% |
-| Mechanistic | 1303 | 0.595 | 53/79/85/89% |
-| Climatological | 1327 | 0.606 | 48/73/82/85% |
-| GRU (NegBinom) | 1373 | 0.627 | 32/57/68/75% |
-| Seasonal-naive | 1459 | 0.666 | — |
-| Naive | 1664 | 0.760 | — |
+| Model | WIS | WIS held-out | normWIS | normWIS ordinary | Coverage 50/80/90/95 |
+|---|---|---|---|---|---|
+| Four-member, size-aware † | 1161 | 1467 | 0.561 | 0.307 | 45/77/87/91% |
+| Surge template | 1170 | 1419 | 0.565 | 0.449 | 65/88/93/96% |
+| Size-aware ensemble † | 1176 | 1484 | 0.568 | 0.373 | 43/73/83/87% |
+| Four-member ensemble (SARIMAX added) † | 1188 | 1502 | 0.573 | 0.300 | 48/78/88/92% |
+| XGBoost | 1191 | 1489 | 0.575 | 0.434 | 48/79/88/92% |
+| Conformal ensemble | 1230 | 1557 | 0.594 | 0.380 | 46/73/86/91% |
+| **Median ensemble** (submitted for validation) | 1232 | 1560 | 0.595 | 0.373 | 43/73/82/87% |
+| Mechanistic | 1238 | 1520 | 0.598 | 0.450 | 55/80/86/90% |
+| Climatological | 1258 | 1574 | 0.607 | 0.403 | 48/74/83/85% |
+| LightGBM | 1302 | 1650 | 0.628 | 0.550 | 48/79/89/93% |
+| GRU | 1337 | 1704 | 0.645 | 0.356 | 30/55/65/72% |
+| Seasonal-naive | 1379 | 1701 | 0.666 | 0.468 | 43/78/87/92% |
+| Naive | 1557 | 1862 | 0.752 | 0.713 | 41/73/81/87% |
 
-**No single model wins every season** — the GRU is best on normal seasons but fails on the 2024
-outlier; LightGBM is most robust to the outlier but weakest on normal seasons. The unweighted
-quantile-median **ensemble is never worst on any fold**, and **conformal recalibration** of the
-ensemble's tails is the largest single accuracy gain (WIS 1281 → 1216).
+† Devised after the organizers' validation results were known.
+
+- **No model wins every season.** The GRU is among the best in 2022–23 and 2024–25 and the worst of all in 2023–24.
+- **Correction (December 2026).** Earlier versions of this README reported conformal recalibration as the
+  largest accuracy gain. That gain came from a leak: the factors were tuned on the whole 2022–23 season, which
+  ended 15 weeks after the 2023–24 forecast date. With those weeks removed the held-out change is −3.4 WIS
+  (95% interval −15 to 7). `run_ensemble.py::walk_forward` now enforces the date rule and a test covers it.
+- **Official evaluation.** The organizers scored the submitted median ensemble at Rv 0.932, one of five models that
+  beat their reference model stably.
 
 ---
 
@@ -320,5 +331,4 @@ bit-reproducible on CPU, so the committed `gru_scored.csv` is canonical. (2) One
   a conformal-recalibration gap between the documented and actually-submitted dengue-state model.
 - **Forecast phase (2026–27 season):** due **2026-09-10**. Raw data re-pulled through EW 25 2026
   (`scripts/refresh_data.py`) and population extrapolated to 2026/2027 (`scripts/extrapolate_population.py`).
-  All 77 forecast files generated and locally validated (`scripts/generate_forecast_2026_27.py`);
-  upload pending (`scripts/finish_upload.py`, needs `MOSQLIMATE_API_KEY` in `.env`).
+  All 77 forecast files were generated, validated (`scripts/generate_forecast_2026_27.py`) and submitted.

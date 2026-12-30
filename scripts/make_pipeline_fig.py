@@ -55,7 +55,7 @@ def main():
     b_ens = _box(ax, (7.85, 2.15), 1.35, 0.9,
                  "Ensemble\n(Vincentization:\nper-quantile\nmedian)", fontsize=8.5)
     b_conf = _box(ax, (9.5, 2.15), 1.35, 0.9,
-                  "Recalibration\n(tuned on fold-1\nweeks observed\nby the cutoff)", fontsize=8.5)
+                  "Recalibration\n(2022–23 weeks\nobserved by\nthe cutoff)", fontsize=8.5)
 
     b_sub = _box(ax, (7.85, 0.35), 3.0, 0.9,
                  "Submission: 9 quantiles\n× state/city × week\n(validated against platform schema)",

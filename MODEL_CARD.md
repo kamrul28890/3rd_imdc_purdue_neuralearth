@@ -74,10 +74,11 @@ dataset was introduced anywhere in this pipeline.
 
 ## 6. Model training
 Four submission tracks, best model chosen per track by fold-1 tuning + scale-free relative WIS:
-- **Dengue, state:** unweighted quantile-median **ensemble** of climatological, LightGBM, and GRU,
+- **Dengue, state:** unweighted quantile-median **ensemble** of climatological, XGBoost, and GRU,
   with **conformal recalibration** of the tails (fold-1-tuned multiplicative widening factors,
-  `results/metrics/conformal_factors.csv`) — the best-evaluated configuration (WIS 1216 vs. 1281
-  for the plain ensemble; see Results). **Note on what was actually submitted:** the validation-phase
+  `results/metrics/conformal_factors.csv`). **Correction (December 2026):** the accuracy gain first
+  reported for this step (WIS 1216 vs. 1281) came from a calibration leak; leak-free it is 1230 vs. 1232
+  for the plain ensemble (see Results in `README.md`). **Note on what was actually submitted:** the validation-phase
   (fold 1–4, seasons 2022–23…2025–26) submission used the plain ensemble *without* this
   recalibration step — an oversight caught after that phase closed, documented rather than
   silently corrected on an already-presented submission (see `docs/IMPROVEMENTS.md`). It is applied
@@ -124,8 +125,8 @@ intervals. Uncertainty is produced natively per model and then combined:
 - **GRU** — a negative-binomial predictive head, ensembled over 5 seeds.
 - **Mechanistic** — bootstrap trajectories with a negative-binomial observation model.
 - **Ensemble** — per-quantile median (Vincentization) of the member quantiles, followed by a
-  **conformal recalibration** step (multiplicative CQR widening factors tuned on held-out
-  validation folds) that corrects residual over-confidence in the tails.
+  **conformal recalibration** step (multiplicative widening factors tuned on 2022-23 weeks observed by each
+  forecast date) that raises tail coverage.
 
 Interval nesting (50 ⊂ 80 ⊂ 90 ⊂ 95) and non-negativity are enforced, and every file is validated
 against the platform schema before upload (`src/imdc/submission/validate.py`).

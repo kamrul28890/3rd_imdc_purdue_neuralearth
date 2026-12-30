@@ -49,7 +49,7 @@ def design_figure():
     axB.broken_barh([(c2, te1 - c2)], (0.72, 0.56), facecolors="none", edgecolor="white", hatch="////", lw=0)
     axB.plot([c2, c2], [0.64, 1.64], color="#e34948", lw=1.2, ls=":")
     axB.set_yticks([1, 2, 3, 4])
-    axB.set_yticklabels(["Fold 1", "Fold 2\n(2024)", "Fold 3", "Fold 4\n(partial)"], fontsize=9)
+    axB.set_yticklabels(["2022–23", "2023–24\n(epidemic)", "2024–25", "2025–26\n(partial)"], fontsize=9)
     axB.invert_yaxis()
     axB.set_xlim(mdates.date2num(pd.Timestamp("2022-01-01")), mdates.date2num(pd.Timestamp("2026-07-01")))
     axB.xaxis_date()
@@ -61,7 +61,7 @@ def design_figure():
                         Patch(facecolor=C_GAP, alpha=0.6, label="15-week gap"),
                         Patch(facecolor=C_TARGET, label="evaluation window"),
                         Patch(facecolor=C_TARGET, edgecolor="white", hatch="////",
-                              label="fold-1 weeks unseen at the fold-2 cutoff")],
+                              label="2022–23 weeks unseen at the 2023–24 cutoff")],
                frameon=False, fontsize=8, ncol=2, loc="upper center", bbox_to_anchor=(0.5, -0.12))
     axB.spines[["top", "right", "left"]].set_visible(False)
     fig.tight_layout()
