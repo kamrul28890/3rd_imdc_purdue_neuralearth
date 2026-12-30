@@ -19,20 +19,10 @@ Subclasses MechanisticTrajectoryModel to reuse its leakage-safe season-trajector
 (_state_incidence, fit()'s (uf) -> (n_seasons, SEASON_LEN) matrix) and its NegBinom observation
 layer (_alpha) - only fit()'s post-processing and predict() differ.
 
-Result: standalone, this is the single best model in the whole project by raw WIS (1168.1, beating
-even ensemble_conformal's 1215.9) and by normWIS_all among individual (non-ensemble) models
-(0.564, better than lgbm 0.593, climatological 0.606, mechanistic_traj 0.595, gru 0.627) - a
-genuinely strong result, not a fluke (byte-reproducible; sane per-state WIS, no pathological
-states). But it is deliberately NOT added to the ensemble: every combination tried (added as a
-4th member, or substituted for gru/climatological) reduces the ensemble's raw WIS below 1215.9
-(best: 1183.3 with all 4 members) while making normWIS_all clearly WORSE (0.59-0.61 vs 0.555) and
-normWIS_ex2024 worse (0.37-0.43 vs 0.333) - i.e. it looks like a win on the metric the ensemble was
-never selected on. This is the exact raw-mean-WIS-vs-scale-free-normalized-WIS disagreement this
-project's own paper already reports as a headline finding (see paper/imdc_paper.tex), now
-reproduced by a new, independently-discovered model rather than by the mechanistic model that
-originally surfaced it. The current submission's ensemble composition
-(climatological_quantile + lgbm_quantile + gru_negbin, conformal-calibrated Vincentization) is
-kept unchanged; this model is reported standalone, the same way mechanistic_traj is.
+Result (corrected data, December 2026): the lowest mean WIS of any single model (1170, against 1232 for the median ensemble),
+owing to the 2023-24 epidemic; it is worse than the ensemble in ordinary seasons. Added as a fourth member it lowers held-out
+WIS by 44 (95% interval -96 to 3) but worsens the per-state ratio, so it is reported standalone and is not a member.
+See results/metrics/interventions.csv.
 """
 import numpy as np
 import pandas as pd

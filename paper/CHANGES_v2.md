@@ -1,6 +1,6 @@
-# Changes from imdc_paper.tex (v1) to imdc_paper_v2.tex
+# Changes from v1 to v2 of the paper
 
-v1 is kept unchanged. v2 is a full rewrite on corrected, leak-free results. Table numbers in v2 are filled from
+v1 is in the Git history (`paper/imdc_paper.tex` at commit `bb17e86`). v2 is a full rewrite on corrected, leak-free results. Table numbers in v2 are filled from
 `results/metrics/`.
 
 **Credit.** Eashraque Jahan Easha found the calibration leak and wrote it up on 14 December 2026, together with the shifted
@@ -47,7 +47,8 @@ should decide how the Author contributions section states this.
   12238 (1969). These are new versions, not reproductions. v1's note that the random forest was worse than boosting on every measure
   no longer holds: it now beats LightGBM but not XGBoost.
 - Slides (`imdc_presentation_v2`), both reports (`reports/*_v2`) and the data-audit notebooks use the data through 21 June 2026.
-- Files in `docs/` keep their text and carry a dated note at the top.
+- The first versions of the paper, slides and reports, and the working notes for the first manuscript, were removed from the
+  repository. They remain in the history at commit `bb17e86`. The logs that stay in `docs/` carry a dated note at the top.
 - "All authors read and approved the final manuscript" is commented out in v2 until every author has approved it.
 
 ## Known limits

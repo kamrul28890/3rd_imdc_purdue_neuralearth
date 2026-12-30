@@ -60,27 +60,36 @@ responsibility of the human authors, who reviewed and verified the code, analyse
 ```
 src/imdc/                     # installable package (pip install -e .)
   config.py                   # paths, state list, target cities, quantile levels
-  data/                       # loaders, fold derivation, leakage guards, aggregation
-  features/panel.py           # synthetic-origin panel + leakage-safe features
-  evaluation/                 # WIS/CRPS metrics, harness, baselines, postprocessing
-  models/                     # LightGBM, GRU, mechanistic, ensemble + run_*.py scripts
-  submission/                 # platform-schema builders + validator
-results/metrics/              # scored backtest predictions & leaderboards (canonical outputs)
-results/figures/              # paper-ready figures
-submissions/validation/       # platform-ready forecast files per track/season/geography
-tests/                        # leakage, WIS correctness, determinism, every model
-notebooks/                    # 00 data audit, 01/02 EDA (executed)
-reports/                      # data_findings + modeling_results (LaTeX + PDF; use the _v2 files)
-paper/                        # manuscript + supporting information (LaTeX + PDF)
-docs/                         # PLAN, FUTURE_WORK, PAPER_PLAN, IMPROVEMENTS
+  data/                       # loaders, season dates, leakage guards, aggregation
+  features/panel.py           # leakage-safe features
+  evaluation/                 # scores, backtest harness, baselines, postprocessing
+  models/                     # XGBoost, LightGBM, GRU, mechanistic, SARIMAX, ensemble + run_*.py
+  submission/                 # platform-schema builders, validator, uploader
+scripts/                      # figures, statistics, forecasts, data refresh
+tests/                        # leakage, scoring, determinism, every model
+results/metrics/              # scored backtests and leaderboards (canonical outputs)
+results/figures/              # figures used by the paper, reports and slides
+submissions/validation/       # forecast files as submitted, by disease, geography and season (2027 = season 2026-27)
+submissions/prospective/      # frozen 2026-27 forecasts of two later ensembles, not submitted
+paper/                        # manuscript, supporting information, slides, cover letter, change log
+reports/                      # data audit and model results
+notebooks/                    # data audit and exploratory analysis (executed)
+docs/                         # dated plans and experiment logs, cited by code comments
 data/raw/data_imdc_2026/      # official dataset (Git LFS)
-data/processed/               # regenerable feature cache (gitignored; auto-rebuilds)
+data/processed/               # feature cache (not tracked, rebuilt automatically)
 Makefile                      # `make reproduce` regenerates every result from raw data
 ```
 
-Additional documentation: `MODEL_CARD.md` (condensed model card), `reports/modeling_results_report_v2.pdf`
-(results summary), `reports/data_findings_report_v2.pdf` (data audit), `paper/imdc_paper_v2.pdf` (manuscript),
-`paper/imdc_presentation_v2.pdf` (slides), `docs/` (dated plans and logs).
+| Read this | For |
+|---|---|
+| [paper/imdc_paper_v2.pdf](paper/imdc_paper_v2.pdf) and [supporting information](paper/imdc_paper_SI_v2.pdf) | The manuscript |
+| [paper/imdc_presentation_v2.pdf](paper/imdc_presentation_v2.pdf) | Slides, 13 pages |
+| [reports/modeling_results_report_v2.pdf](reports/modeling_results_report_v2.pdf) | Model results |
+| [reports/data_findings_report_v2.pdf](reports/data_findings_report_v2.pdf) | Data audit |
+| [paper/CHANGES_v2.md](paper/CHANGES_v2.md) | What changed after the December 2026 corrections |
+| [MODEL_CARD.md](MODEL_CARD.md) | Condensed model card |
+
+First versions of the paper, reports and slides are in the Git history (commit `bb17e86`). Their numbers are superseded.
 
 ---
 
@@ -89,7 +98,7 @@ Additional documentation: `MODEL_CARD.md` (condensed model card), `reports/model
 Python 3.10 (conda environment). Core libraries:
 
 - **Data & numerics:** pandas, numpy, scipy, pyarrow
-- **Modeling:** **LightGBM** (quantile regression), **PyTorch** (GRU), scikit-learn, statsmodels
+- **Modeling:** **XGBoost** and **LightGBM** (quantile regression), **PyTorch** (GRU), scikit-learn, statsmodels
 - **Geospatial:** geopandas
 - **Epi/challenge:** epiweeks, **mosqlient** (Mosqlimate API client for registration/upload)
 - **Reporting:** matplotlib, pymupdf, nbconvert; tectonic for LaTeX
@@ -155,7 +164,7 @@ relative WIS:
 > the plain ensemble instead. Caught after the validation phase closed and its results webinar
 > (2026-07-31) had already run, so it's documented here rather than corrected on an
 > already-presented submission. It **is** applied to the forecast-phase (2026–27) submission via
-> `scripts/generate_forecast_2026_27.py`. See `MODEL_CARD.md` §5 and `docs/IMPROVEMENTS.md`.
+> `scripts/generate_forecast_2026_27.py`. See `MODEL_CARD.md` §6 and `docs/IMPROVEMENTS.md`.
 
 **Training design.** All models train on a **synthetic-origin panel** (weekly forecast origins ×
 horizons 1–67 weeks) with strict leakage-safe cutoff filtering (see §7). Backtests cover the four
@@ -164,19 +173,17 @@ official validation seasons (2022–23, 2023–24, 2024–25, 2025–26).
 **Individual models.**
 - **Baselines** — naive, seasonal-naive, and a climatological-quantile model (empirical quantiles
   of historical same-epiweek incidence).
-- **LightGBM** — gradient-boosted quantile regression at the nine required levels, log1p-incidence
-  framing, deterministic (`seed=42`), with **conformalized quantile regression (CQR)** calibration.
+- **XGBoost** (dengue) and **LightGBM** (chikungunya) — gradient-boosted quantile regression at the nine
+  required levels on log1p incidence, fixed seed (42), with **conformalized quantile regression (CQR)** calibration.
 - **GRU** — a small global recurrent network with a negative-binomial head, run as a **5-member
   deep ensemble** (seeds averaged).
-- **Mechanistic** — a compartmental/renewal-style model producing bootstrap trajectories with a
-  negative-binomial observation model.
+- **Mechanistic** — a bootstrap of fitted epidemic curves from past seasons with a
+  negative-binomial observation model. It is a comparison model, not an ensemble member.
 - **Ensemble** — per-quantile median (Vincentization) of the member quantiles, followed by
   **conformal recalibration** of the tails (no accuracy gain once a calibration leak is removed; see [Results](#results)).
 
 Full methodology, per-fold analysis, and the WIS scale-dependence findings are in
-the manuscript (`paper/imdc_paper_v2.pdf`; `paper/CHANGES_v2.md` lists what changed).
-Files in `reports/` and `paper/` without `_v2` in the name predate the December 2026 corrections. Every step is
-reproducible with `make reproduce`.
+the manuscript (`paper/imdc_paper_v2.pdf`). Every step is reproducible with `make reproduce`.
 
 ---
 
@@ -213,8 +220,8 @@ Every forecast is a **full predictive distribution**: a median plus the required
 central intervals**. Uncertainty is produced natively per model and then combined:
 
 - **Climatological** — empirical quantiles of historical same-epiweek incidence.
-- **LightGBM** — quantile regression at the nine required levels, with **conformalized quantile
-  regression (CQR)** calibration so nominal intervals achieve nominal coverage.
+- **XGBoost and LightGBM** — quantile regression at the nine required levels, with **conformalized quantile
+  regression (CQR)** calibration, which brings interval coverage closer to nominal.
 - **GRU** — a negative-binomial predictive head, ensembled over 5 seeds.
 - **Mechanistic** — bootstrap trajectories with a negative-binomial observation model.
 - **Ensemble** — per-quantile **median (Vincentization)** of the member quantiles, followed by a
@@ -272,7 +279,8 @@ for calibration. "Ordinary" excludes 2023–24, the season of the 2024 epidemic.
   ended 15 weeks after the 2023–24 forecast date. With those weeks removed the held-out change is −3.4 WIS
   (95% interval −15 to 7). `run_ensemble.py::walk_forward` now enforces the date rule and a test covers it.
 - **Official evaluation.** The organizers scored the submitted median ensemble at Rv 0.932, one of five models that
-  beat their reference model stably.
+  beat their reference model stably. In our reproduction of their score (`scripts/score_vs_reference.py`) it ranks 5th of
+  31 dengue models, and our LightGBM model ranks 3rd of 12 for chikungunya.
 
 ---
 
@@ -316,20 +324,7 @@ bit-reproducible on CPU, so the committed `gru_scored.csv` is canonical. (2) One
 
 ## Status and deadlines
 
-| Phase | Status |
-|------|--------|
-| 0–1. Environment, scaffolding, data audit & EDA | ✅ Done |
-| 2. Backtesting harness + baselines | ✅ Done |
-| 3. Classical ML (LightGBM + CQR) | ✅ Done |
-| 4. Deep learning (GRU + NegBinom) | ✅ Done |
-| 5. Mechanistic model | ✅ Done |
-| 6. Ensemble + conformal recalibration | ✅ Done |
-| 7. Submission packaging + validation | ✅ Done |
-| 8. Manuscript | 🟡 Draft |
-| Optional tracks (chik-state, dengue/chik cities) | ✅ Done |
-
-- **Validation phase (4 backtest folds):** ✅ submitted (model id 83). See the note in §5 above on
-  a conformal-recalibration gap between the documented and actually-submitted dengue-state model.
-- **Forecast phase (2026–27 season):** due **2026-09-10**. Raw data re-pulled through EW 25 2026
-  (`scripts/refresh_data.py`) and population extrapolated to 2026/2027 (`scripts/extrapolate_population.py`).
-  All 77 forecast files were generated, validated (`scripts/generate_forecast_2026_27.py`) and submitted.
+- **Validation round** (four past seasons): submitted (model id 83). See the note in §6 on the recalibration step.
+- **Forecast round** (season 2026–27): submitted before the deadline of 10 September 2026, with data through EW 25 2026
+  (`scripts/refresh_data.py`) and population extrapolated to 2027 (`scripts/extrapolate_population.py`). It stands as submitted.
+- **Manuscript:** version 2 is a complete draft on corrected results. It awaits approval by all authors.

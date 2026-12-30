@@ -30,7 +30,8 @@ CALIB_FOLD = 1
 # docs/FUTURE_WORK.md Sec 6c) that XGBoost's native multi-quantile objective, on the identical
 # feature set, is a clean win as a drop-in replacement for LightGBM: better on fold 1 (the
 # tuning fold - wis 337.3 vs 340.8, nWIS 0.306 vs 0.309) AND on the full-aggregate metrics
-# (wis 1162.2 vs 1173.4, normWIS_all 0.561 vs 0.566, normWIS_ex2024 0.375 vs 0.381) - a genuine
+# (wis 1162.2 vs 1173.4, normWIS_all 0.561 vs 0.566, normWIS_ex2024 0.375 vs 0.381; scores from before the
+# December 2026 corrections, which put the swap at about 8 held-out WIS, interval including zero) - a
 # single-substitution improvement validated under the same tuning-fold discipline as every other
 # ensemble-composition decision here, not a search artifact (contrast with several other overnight
 # findings that looked good on aggregate metrics but failed the fold-1 check). lgbm_quantile is

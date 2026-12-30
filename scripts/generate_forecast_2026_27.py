@@ -35,8 +35,8 @@ def _load_conformal_factors() -> dict:
     """Fold-1-tuned multiplicative widening factors (see docs/PLAN.md Phase 6 / run_ensemble.py).
 
     This is the "ensemble + conformal recalibration" model the README/paper document as the
-    chosen dengue-state model (WIS 1162 vs 1234 for plain Vincentization, current data as of
-    2026-09-08 - see docs/IMPROVEMENTS.md Sec 1.5) - applying it here
+    dengue-state model of the submitted forecast (its reported accuracy gain was later traced to a
+    calibration leak, see paper/CHANGES_v2.md) - applying it here
     (not just at backtest-scoring time) is what actually makes the real forecast match that
     documented methodology. These factors are tuned for the climatological+XGBoost+GRU ensemble
     below; if the ensemble's GBM member ever changes again, re-run run_ensemble.py first so this

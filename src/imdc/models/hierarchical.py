@@ -10,8 +10,9 @@ all folds): standalone it edges the fully-unpooled ClimatologicalQuantileModel o
 (normWIS 0.606 -> 0.590), but that gain comes from the incidence-space population adjustment,
 NOT the pooling: shrinking a small state (RR, AP) toward a macroregion dominated by a large,
 differently-behaving state (AM) INTRODUCES bias and makes small states worse (small-state
-normWIS 0.376 -> 0.449). Adding it to the conformal ensemble hurts (1216 -> 1241), whether as a
-4th member or replacing climatology - it is too correlated with the climatological member.
+normWIS 0.376 -> 0.449, measured before the December 2026 corrections). Added to the median ensemble as a fourth member it changes
+held-out WIS by -21 (95% interval -57 to 12) and worsens the per-state ratio (0.931 -> 0.964); see
+results/metrics/interventions.csv.
 Kept as a reproducible ablation for the paper (Brazil's states are too heterogeneous within a
 macroregion for naive seasonal pooling to help).
 

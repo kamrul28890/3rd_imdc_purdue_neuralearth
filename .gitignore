@@ -41,5 +41,7 @@ paper/*.nav
 paper/*.snm
 paper/*.toc
 reports/*.aux
+reports/*.fls
+reports/*.fdb_latexmk
 reports/*.log
 reports/*.out

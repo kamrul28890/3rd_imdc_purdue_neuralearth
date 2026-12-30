@@ -176,8 +176,18 @@ Naive & 119.1 & 181.3 & 145.7 & 75.3 & 57.7 & 41 & 80 \\
 
 \section{Official evaluation and next steps}
 The organizers scored our submitted median ensemble at Rv 0.932, where values below 1 beat their reference model. It was one of five models that did so stably.
+When we reproduce their score from the published forecasts, our ensemble ranks 5th of 31 dengue models and our LightGBM model 3rd of 12 for chikungunya.
 Our 2026--27 forecast is submitted and will not be changed. It predicts 1.09 million dengue cases, and the corrected code would give 0.98 million.
 The season ends in October 2027, and its outcomes will be the first test on data that no model or author has seen.
+
+\section{Conclusions}
+\begin{itemize}
+\item No single dengue model can be recommended for every season. The median ensemble is a safe choice, since it was never the worst, but it is not the best in any season.
+\item Recalibrating the ensemble's intervals did not improve its accuracy. It raised the coverage of the 95 percent intervals from 87 to 91 percent and cost accuracy in the typical state.
+\item Adding SARIMAX as a fourth member is the most promising change. It lowered the held-out score in all four training runs, but the intervals include zero, and 2026--27 has to confirm it.
+\item For chikungunya, one boosted model is enough. A model chosen for one disease should be tested again for another.
+\item Any season used for tuning must be cut at the forecast date, in the same way as the training data.
+\end{itemize}
 
 All scores are in \texttt{results/metrics/}, and \texttt{make reproduce} regenerates them. Four models that we tried early and deleted were rebuilt in
 December 2026. The Supporting Information of the manuscript reports them (S5 Table).

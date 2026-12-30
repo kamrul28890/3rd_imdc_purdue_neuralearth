@@ -4,6 +4,7 @@
 > The scores in it predate the December 2026 corrections. Its claim that conformal recalibration improved the ensemble (1234 to
 > 1162) came from a calibration leak; without the leak the scores are 1232 and 1230. Current results are in the README, and
 > `paper/CHANGES_v2.md` lists every finding that changed.
+> Files that it names and that no longer exist are in the Git history (commit `bb17e86`).
 
 The project's calendar-anchored roadmap: the competition **forecast phase**, the webinars, and the
 **journal paper**, plus how improvements sequence against those milestones. This is the

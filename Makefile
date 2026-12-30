@@ -15,7 +15,7 @@ PY = python
 
 help:
 	@echo "Targets:"
-	@echo "  test          run the 62-test suite"
+	@echo "  test          run the test suite"
 	@echo "  reproduce     full pipeline: all models -> ensemble -> figures -> manifest"
 	@echo "  reproduce-fast same, but skip the ~55-min GRU (reuses committed gru_scored.csv)"
 	@echo "  <step>        baselines|ml|xgb|dl|mechanistic|ensemble|chikungunya|cities|submissions|figures|reports|manifest"

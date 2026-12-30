@@ -38,15 +38,15 @@ responsibility of the human authors, who reviewed and verified the code, analyse
 
 ## 2. Repository structure
 - `src/imdc/` — installable pipeline: data loading/folds/leakage guards, features, evaluation
-  harness (WIS/CRPS), models (baselines, LightGBM, GRU, mechanistic, ensemble), submission tools.
+  harness (WIS/CRPS), models (baselines, XGBoost, LightGBM, GRU, mechanistic, ensemble), submission tools.
 - `results/metrics/` — scored backtest predictions and leaderboards (canonical outputs).
 - `submissions/validation/` — platform-ready forecast files per track/season/geography.
 - `tests/` — automated tests (leakage, scoring correctness, determinism, every model).
-- `reports/`, `paper/` — methodology + results (compiled PDFs); `docs/PLAN.md` — full roadmap.
+- `reports/`, `paper/` — methodology + results (compiled PDFs); `docs/` — dated plans and experiment logs.
 - `Makefile` — `make reproduce` regenerates every result from raw data.
 
 ## 3. Libraries and dependencies
-Python 3.10 (conda). Core: pandas, numpy, scipy, scikit-learn, statsmodels, **LightGBM**,
+Python 3.10 (conda). Core: pandas, numpy, scipy, scikit-learn, statsmodels, **XGBoost**, **LightGBM**,
 **PyTorch**, geopandas, epiweeks, **mosqlient**. Exact versions in `environment.lock.yml`;
 portable spec in `environment.yml`; setup in `README.md`. Runtime note: set
 `KMP_DUPLICATE_LIB_OK=TRUE` (LightGBM and PyTorch each link libomp).
@@ -88,8 +88,8 @@ Four submission tracks, best model chosen per track by fold-1 tuning + scale-fre
 - **Dengue/chikungunya, cities:** **climatological-quantile** model (geography-agnostic; strongest at city level).
 
 Training uses a synthetic-origin panel (weekly origins × horizons 1–67) with strict
-leakage-safe cutoff filtering (see §7). Backtests cover four seasons (2022–23 … 2025–26). LightGBM
-is deterministic (`seed=42`); the GRU is a 5-member deep ensemble. Full details in
+leakage-safe cutoff filtering (see §7). Backtests cover four seasons (2022–23 … 2025–26). The boosted models
+are deterministic (`seed=42`); the GRU is a 5-member deep ensemble. Full details in
 `reports/modeling_results_report_v2.pdf`.
 
 ## 7. Data-availability compliance (only data up to EW 25 used)
@@ -120,8 +120,8 @@ mechanically, not by convention:
 Every forecast is a full predictive distribution: a median plus the required 50/80/90/95% central
 intervals. Uncertainty is produced natively per model and then combined:
 - **Climatological** — empirical quantiles of historical same-epiweek incidence.
-- **LightGBM** — quantile regression at the nine required levels, with **conformalized quantile
-  regression (CQR)** calibration so nominal intervals achieve nominal coverage.
+- **XGBoost and LightGBM** — quantile regression at the nine required levels, with **conformalized quantile
+  regression (CQR)** calibration, which brings interval coverage closer to nominal.
 - **GRU** — a negative-binomial predictive head, ensembled over 5 seeds.
 - **Mechanistic** — bootstrap trajectories with a negative-binomial observation model.
 - **Ensemble** — per-quantile median (Vincentization) of the member quantiles, followed by a

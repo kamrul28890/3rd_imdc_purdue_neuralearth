@@ -2,6 +2,7 @@
 
 > **Dated plan (note of 30 December 2026).** The text is left as written. The project went on to use other models and results; see the
 > README for the current state and `paper/CHANGES_v2.md` for the corrections of December 2026.
+> Files that it names and that no longer exist are in the Git history (commit `bb17e86`).
 
 ## Context
 
