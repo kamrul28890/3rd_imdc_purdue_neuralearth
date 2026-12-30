@@ -32,22 +32,9 @@ import pandas as pd
 
 from imdc.config import QUANTILE_LEVELS
 from imdc.data.loaders import load_cases, load_geo_map, load_population
-from imdc.evaluation.baselines import _epiweek_of_year
+from imdc.evaluation.baselines import _epiweek_of_year, _windowed_samples
 
 INCIDENCE_SCALE = 1e5
-
-
-def _windowed_samples(by_week: dict, window: int = 2) -> dict:
-    """For each epiweek 1..53, pool samples over the circular +/-window neighborhood."""
-    out = {}
-    span = 2 * window + 1
-    for w in range(1, 54):
-        weeks = [((w - window + k - 1) % 53) + 1 for k in range(span)]
-        s = []
-        for ww in weeks:
-            s.extend(by_week.get(ww, []))
-        out[w] = np.asarray(s, dtype=float) if s else np.array([0.0])
-    return out
 
 
 class HierarchicalClimatologicalModel:

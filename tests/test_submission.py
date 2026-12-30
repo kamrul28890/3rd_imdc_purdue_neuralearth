@@ -85,3 +85,16 @@ def test_build_frame_reindexes_to_full_season():
     frame = build_submission_frame(partial, "SP", 2024)
     assert len(frame) == 52  # reindexed to the full season
     assert frame[QUANTILE_COLUMNS].iloc[10:].isna().all().all()  # missing weeks surfaced as NaN
+
+
+def test_generate_never_overwrites_a_submitted_file(tmp_path, monkeypatch):
+    """submissions/ holds what the organizers scored; regenerating must fail, not replace it."""
+    from imdc.submission import generate as gen
+
+    submitted = tmp_path / "validation" / "dengue" / "season_2023" / "AC.csv"
+    submitted.parent.mkdir(parents=True)
+    submitted.write_text("submitted")
+    monkeypatch.setattr(gen, "SUBMISSIONS_DIR", tmp_path)
+    with pytest.raises(FileExistsError):
+        gen.generate(ufs=["AC"])
+    assert submitted.read_text() == "submitted"

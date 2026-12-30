@@ -2,6 +2,7 @@
 
 Writes one CSV per (disease, season, state) under submissions/validation/, and prints a
 pass/fail report. Does NOT upload anything (see upload.py + confirm before publishing).
+Never overwrites: the committed files are what the organizers scored, so an existing one is an error.
 
 Run as: KMP_DUPLICATE_LIB_OK=TRUE python -m imdc.submission.generate
 """
@@ -38,7 +39,7 @@ def generate(model: str = "ensemble_vincent", disease: str = "dengue", ufs=MANDA
             frame = build_submission_frame(fold_preds, uf, season)
             try:
                 validate_submission(frame, season, name=f"{disease}/{season}/{uf}")
-                frame.to_csv(season_dir / f"{uf}.csv", index=False)
+                frame.to_csv(season_dir / f"{uf}.csv", index=False, mode="x")
                 n_ok += 1
             except SubmissionError as e:
                 n_fail += 1
@@ -65,7 +66,7 @@ def generate_cities(disease: str, cities: list, model: str = "climatological_qua
             frame = build_submission_frame(fp, str(g), season)
             try:
                 validate_submission(frame, season, name=f"{disease}_city/{season}/{g}")
-                frame.to_csv(d / f"{g}.csv", index=False); n_ok += 1
+                frame.to_csv(d / f"{g}.csv", index=False, mode="x"); n_ok += 1
             except SubmissionError:
                 n_fail += 1
     print(f"{disease} cities: {n_ok} valid, {n_fail} failed")

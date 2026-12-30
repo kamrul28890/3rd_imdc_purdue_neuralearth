@@ -20,6 +20,19 @@ def _epiweek_of_year(dates: pd.Series) -> np.ndarray:
     return np.array([Week.fromdate(d).week for d in pd.to_datetime(dates)])
 
 
+def _windowed_samples(by_week: dict, window: int = 2) -> dict:
+    """For each epiweek 1..53, pool samples over the circular +/-window neighborhood."""
+    out = {}
+    span = 2 * window + 1
+    for w in range(1, 54):
+        weeks = [((w - window + k - 1) % 53) + 1 for k in range(span)]
+        s = []
+        for ww in weeks:
+            s.extend(by_week.get(ww, []))
+        out[w] = np.asarray(s, dtype=float) if s else np.array([0.0])
+    return out
+
+
 class NaiveModel:
     """Median = last observed value per state. Spread from empirical h-step-difference quantiles."""
 
@@ -111,15 +124,7 @@ class ClimatologicalQuantileModel:
         df["epiweek"] = _epiweek_of_year(df["date"])
         pooled = {}
         for uf, g in df.groupby("uf"):
-            by_week = g.groupby("epiweek")["casos"].apply(list).to_dict()
-            pooled_by_week = {}
-            for w in range(1, 54):
-                window_weeks = [((w - 3 + k - 1) % 53) + 1 for k in range(5)]  # w-2..w+2, circular over 1..53
-                samples = []
-                for ww in window_weeks:
-                    samples.extend(by_week.get(ww, []))
-                pooled_by_week[w] = np.array(samples) if samples else np.array([0.0])
-            pooled[uf] = pooled_by_week
+            pooled[uf] = _windowed_samples(g.groupby("epiweek")["casos"].apply(list).to_dict())
         self._pooled = pooled
         return self
 

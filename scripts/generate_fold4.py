@@ -38,6 +38,8 @@ def _write(wide, subdir, geographies):
 
 
 def main():
+    if any((SUBMISSIONS_DIR / "validation").glob(f"*/season_{SEASON}/*.csv")):
+        raise SystemExit(f"season_{SEASON} files already exist: they are the submitted forecast and are not overwritten")
     d4 = get_folds("dengue")[3]
     c4 = get_folds("chikungunya")[3]
 

@@ -25,7 +25,7 @@ import numpy as np
 import pandas as pd
 from epiweeks import Week
 
-from imdc.config import DATA_PROCESSED, MANDATORY_UFS
+from imdc.config import DATA_PROCESSED, DATA_RAW, MANDATORY_UFS
 from imdc.data.aggregate import aggregate_cases_to_state, population_weighted_state_climate
 from imdc.data.folds import Fold, cutoff_filter
 from imdc.data.loaders import (
@@ -54,8 +54,11 @@ def _cache_path(name: str) -> "Path":  # noqa: F821
 
 
 def _cached(name: str, builder):
+    # shortcut: the rebuild is not safe for parallel processes, call the four state_* tables once before
+    # starting several runs after a data refresh; write to a temp file and rename if that gets forgotten
     path = _cache_path(name)
-    if path.exists():
+    raw_mtime = max(p.stat().st_mtime for p in DATA_RAW.glob("*.csv.gz"))
+    if path.exists() and path.stat().st_mtime >= raw_mtime:  # rebuild after a raw-data refresh
         return pd.read_parquet(path)
     df = builder()
     df.to_parquet(path, index=False)

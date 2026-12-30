@@ -10,15 +10,15 @@
 export KMP_DUPLICATE_LIB_OK = TRUE
 PY = python
 
-.PHONY: help test baselines ml dl mechanistic ensemble chikungunya cities \
+.PHONY: help test baselines ml xgb dl mechanistic ensemble chikungunya cities \
         submissions figures reports manifest reproduce reproduce-fast clean
 
 help:
 	@echo "Targets:"
 	@echo "  test          run the 62-test suite"
-	@echo "  reproduce     full pipeline: all models -> ensemble -> submissions -> figures -> manifest"
+	@echo "  reproduce     full pipeline: all models -> ensemble -> figures -> manifest"
 	@echo "  reproduce-fast same, but skip the ~55-min GRU (reuses committed gru_scored.csv)"
-	@echo "  <step>        baselines|ml|dl|mechanistic|ensemble|chikungunya|cities|submissions|figures|reports|manifest"
+	@echo "  <step>        baselines|ml|xgb|dl|mechanistic|ensemble|chikungunya|cities|submissions|figures|reports|manifest"
 
 test:
 	$(PY) -m pytest tests/ -q
@@ -28,6 +28,8 @@ baselines:
 	$(PY) -m imdc.evaluation.run_baselines
 ml:
 	$(PY) -m imdc.models.run_ml
+xgb:
+	$(PY) -m imdc.run --model xgb --out results/metrics/xgb_scored.csv
 dl:
 	$(PY) -m imdc.models.run_dl
 mechanistic:
@@ -42,6 +44,7 @@ cities:
 	$(PY) -m imdc.evaluation.run_cities
 
 # --- artifacts ---
+# Not part of `reproduce`: submissions/ holds the files the organizers scored, never overwritten.
 submissions:
 	$(PY) -m imdc.submission.generate
 figures:
@@ -53,15 +56,14 @@ manifest:
 	$(PY) scripts/make_manifest.py
 
 # Full reproduction (GRU is the long pole, ~55 min on M1).
-reproduce: baselines ml dl mechanistic ensemble chikungunya cities submissions figures manifest
+reproduce: baselines ml xgb dl mechanistic ensemble chikungunya cities figures manifest
 	@echo "Reproduction complete. See RESULTS.md for the provenance manifest."
 
 # Faster path: reuse the committed GRU predictions (bit-reproducibility of the GRU is
 # MPS-limited anyway), regenerate everything else deterministically.
-reproduce-fast: baselines ml mechanistic ensemble chikungunya cities submissions figures manifest
+reproduce-fast: baselines ml xgb mechanistic ensemble chikungunya cities figures manifest
 	@echo "Fast reproduction complete (GRU predictions reused). See RESULTS.md."
 
 clean:
 	rm -f results/metrics/*_scored.csv results/metrics/*leaderboard*.csv results/metrics/*.log
-	rm -rf submissions/validation
-	@echo "Cleaned generated metrics and submissions (raw data and committed figures untouched)."
+	@echo "Cleaned generated metrics (raw data, submissions and committed figures untouched)."

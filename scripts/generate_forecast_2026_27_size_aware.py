@@ -46,6 +46,8 @@ SUBMITTED = ROOT / "submissions" / "validation" / "dengue" / f"season_{deployed.
 
 
 def main():
+    if OUT.exists():
+        raise SystemExit(f"{OUT} already exists: it is the frozen prospective forecast and is not overwritten")
     params = pd.read_csv(METRICS_DIR / "size_aware_params.csv")
     a, b = float(params["a"].iloc[0]), float(params["b"].iloc[0])
     z = params.set_index("uf")["burden_z"]

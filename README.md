@@ -285,7 +285,7 @@ pip install pytest ipykernel nbconvert pymupdf python-dotenv
 
 ### 3. Reproduce
 ```bash
-make reproduce        # all models → ensemble → optional tracks → submissions → figures → manifest
+make reproduce        # all models → ensemble → optional tracks → figures → manifest (never touches submissions/)
 make reproduce-fast   # reuse the committed GRU predictions (skip the ~55-min GRU retrain)
 make test             # full test suite, incl. determinism guards
 ```

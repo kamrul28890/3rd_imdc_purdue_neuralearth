@@ -145,7 +145,7 @@ class DLSequenceWISModel:
                 lab = np.zeros(n_h)
                 lab[valid] = log_inc[target_idx[valid]]
 
-                seqs.append(feat[t - L:t]); state_idx.append(self._uf_to_idx[uf])
+                seqs.append(feat[t - L + 1:t + 1]); state_idx.append(self._uf_to_idx[uf])
                 statics.append(static_vec); hz_feats.append(hz)
                 labels.append(lab); masks.append(valid.astype(float))
 
