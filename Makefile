@@ -48,7 +48,8 @@ cities:
 submissions:
 	$(PY) -m imdc.submission.generate
 figures:
-	$(PY) scripts/make_figures.py
+	for s in paper_robustness paper_tier1_stats make_figures make_paper_leak_fig make_paper_tier1_figs \
+	         make_paper_extra_figs make_paper_heatmap_fig make_paper_pit_fig make_pipeline_fig; do $(PY) scripts/$$s.py || exit 1; done
 reports:
 	cd reports && tectonic data_findings_report.tex && tectonic modeling_results_report.tex
 	cd paper && tectonic imdc_paper.tex

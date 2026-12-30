@@ -2,7 +2,7 @@
 
 A calibrated probabilistic forecast puts the observation uniformly across its own predictive
 distribution, so each PIT bin should hold its nominal share. This complements the reliability
-curve in paper_conformal.png: that plot summarizes calibration at four interval levels, while
+curve in paper_leak.png: that plot summarizes calibration at four interval levels, while
 this one shows WHERE in the distribution the miscalibration sits (a U shape means intervals are
 too narrow, a central hump means too wide, a tilt means bias).
 

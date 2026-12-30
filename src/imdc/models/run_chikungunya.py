@@ -19,7 +19,7 @@ from imdc.evaluation.harness import run_backtest, score_backtest, summarize
 from imdc.models.ensemble import score_wide, vincentization
 from imdc.models.mechanistic import MechanisticTrajectoryModel
 from imdc.models.ml_boosted import LGBMQuantileModel
-from imdc.models.run_ensemble import size_aware_recalibrate
+from imdc.models.run_ensemble import _size_aware_line, size_aware_recalibrate
 
 MEMBERS = ["climatological_quantile", "lgbm_quantile", "mechanistic_traj"]
 BASE_MODELS = ["naive", "seasonal_naive", "climatological_quantile", "mechanistic_traj", "lgbm_quantile"]
@@ -49,12 +49,11 @@ def main():
 
     ens = score_wide(vincentization(allc, MEMBERS)); ens["model"] = "ensemble_vincent"
     # LightGBM alone is the deployed chikungunya model (it beats the ensemble); its size-aware
-    # recalibration is tuned on fold 1 exactly as for the dengue ensemble (run_ensemble.py).
-    lgbm_sa, sa_params, sa_fit = size_aware_recalibrate(allc, "lgbm_quantile", "lgbm_size_aware", "chikungunya")
+    # recalibration is tuned walk-forward exactly as for the dengue ensemble (run_ensemble.py).
+    lgbm_sa, sa_params, sa_fits = size_aware_recalibrate(allc, "lgbm_quantile", "lgbm_size_aware", "chikungunya")
     lgbm_sa["disease"] = "chikungunya"
     sa_params.to_csv(METRICS_DIR / "chik_size_aware_params.csv", index=False)
-    print(f"size-aware scale (tuned on fold 1): a={sa_fit['a']:.2f} b={sa_fit['b']:.2f} "
-          f"(fold-1 pooled WIS {sa_fit['pooled_wis_unscaled']:.2f} -> {sa_fit['pooled_wis']:.2f})")
+    print("size-aware scale,", _size_aware_line(sa_fits))
     combined = pd.concat([allc, ens, lgbm_sa], ignore_index=True)
     combined.to_csv(METRICS_DIR / "chik_final_scored.csv", index=False)
     combined.groupby("model")[["wis", "coverage_50", "coverage_90"]].mean().sort_values("wis")\

@@ -55,7 +55,7 @@ def main():
     b_ens = _box(ax, (7.85, 2.15), 1.35, 0.9,
                  "Ensemble\n(Vincentization:\nper-quantile\nmedian)", fontsize=8.5)
     b_conf = _box(ax, (9.5, 2.15), 1.35, 0.9,
-                  "Conformal\nrecalibration\n(fold-1 factors)", fontsize=8.5)
+                  "Recalibration\n(tuned on fold-1\nweeks observed\nby the cutoff)", fontsize=8.5)
 
     b_sub = _box(ax, (7.85, 0.35), 3.0, 0.9,
                  "Submission: 9 quantiles\n× state/city × week\n(validated against platform schema)",
@@ -77,7 +77,7 @@ def main():
                                   linewidth=1.1, color=MUTED,
                                   connectionstyle="arc3,rad=-0.25", zorder=1))
 
-    ax.text(6.6, 4.35, "Five model families (fit independently per fold)", ha="center",
+    ax.text(6.6, 4.35, "Model families (fit independently per fold)", ha="center",
             fontsize=8.5, color=MUTED, style="italic")
 
     plt.tight_layout()

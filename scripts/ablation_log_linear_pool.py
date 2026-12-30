@@ -24,10 +24,9 @@ import pandas as pd
 
 from imdc.config import METRICS_DIR
 from imdc.evaluation.harness import normalized_wis
-from imdc.evaluation.postprocess import apply_conformal_widen, conformal_widen_factors
 from imdc.models.ensemble import inverse_wis_weights, log_linear_pool, score_wide, vincentization
+from imdc.models.run_ensemble import CALIB_FOLD, conformal_recalibrate, walk_forward
 
-CALIB_FOLD = 1
 MEMBERS = ["climatological_quantile", "xgb_quantile", "gru_negbin"]
 
 
@@ -40,9 +39,9 @@ def _load_all():
 
 
 def _report(label, wide):
-    cfactors = conformal_widen_factors(wide[wide["fold_id"] == CALIB_FOLD])
     raw = score_wide(wide)
-    cal = score_wide(apply_conformal_widen(wide, cfactors))
+    cal, cfactors = conformal_recalibrate(wide)
+    cal = score_wide(cal)
 
     def _summary(scored):
         fold1 = scored[scored["fold_id"] == CALIB_FOLD]["wis"].mean()
@@ -55,7 +54,7 @@ def _report(label, wide):
     print(f"{label:32s} raw:       fold1={f1:7.2f}  all={a1:8.2f}  normWIS_all={n1:.4f}  normWIS_ex2024={ne1:.4f}")
     f2, a2, n2, ne2 = _summary(cal)
     print(f"{label:32s} conformal: fold1={f2:7.2f}  all={a2:8.2f}  normWIS_all={n2:.4f}  normWIS_ex2024={ne2:.4f}  "
-          f"factors={ {k: round(v, 3) for k, v in cfactors.items()} }")
+          f"factors={ {k: round(v, 3) for k, v in cfactors[max(cfactors)].items()} }")
 
 
 def main():
@@ -65,12 +64,10 @@ def main():
 
     _report("log-linear, equal weights", log_linear_pool(allpreds, MEMBERS))
 
-    invwis_w = inverse_wis_weights(allpreds, MEMBERS, tuning_fold=CALIB_FOLD)
-    print(f"\nfold-{CALIB_FOLD} inverse-WIS weights: {{{', '.join(f'{k}:{v:.3f}' for k, v in invwis_w.items())}}}\n")
-    _report("log-linear, fold-1 invWIS weights", log_linear_pool(allpreds, MEMBERS, weights=invwis_w))
-
-    print("\n(compare against the deployed conformal ensemble: fold1_wis=337.27, all_wis=1162.20, "
-          "normWIS_all=0.5610, normWIS_ex2024=0.3746)")
+    pooled, weights = walk_forward(allpreds, "dengue", lambda c: inverse_wis_weights(c, MEMBERS, CALIB_FOLD),
+                                   lambda d, w: log_linear_pool(d, MEMBERS, weights=w))
+    print(f"\nwalk-forward inverse-WIS weights by fold: {weights}\n")
+    _report("log-linear, invWIS weights", pooled)
 
 
 if __name__ == "__main__":

@@ -5,8 +5,8 @@ despite being a better standalone model; see docs/FUTURE_WORK.md Sec 6c).
 
 For each candidate xgb_*_scored.csv, rebuilds the exact same ensemble run_ensemble.py does
 (climatological_quantile + <candidate xgb> + gru_negbin, Vincentized, conformal-recalibrated on
-fold 1) and reports fold-1 WIS + full-aggregate WIS + normWIS, so they can be compared against
-the currently deployed ensemble (fold-1 wis=337.27, all-fold wis=1162.20, normWIS_all=0.561).
+fold 1, walk-forward) and reports fold-1 WIS + full-aggregate WIS + normWIS per candidate;
+"deployed_default" is the deployed ensemble.
 
 Run as: KMP_DUPLICATE_LIB_OK=TRUE python scripts/ensemble_check_variant.py
 """
@@ -18,10 +18,9 @@ import pandas as pd
 
 from imdc.config import METRICS_DIR
 from imdc.evaluation.harness import normalized_wis
-from imdc.evaluation.postprocess import apply_conformal_widen, conformal_widen_factors
 from imdc.models.ensemble import score_wide, vincentization
+from imdc.models.run_ensemble import CALIB_FOLD, conformal_recalibrate
 
-CALIB_FOLD = 1
 MEMBERS = ["climatological_quantile", "xgb_quantile", "gru_negbin"]
 
 CANDIDATES = {
@@ -55,8 +54,8 @@ def main():
 
         allpreds = pd.concat([climatological, xgb, gru], ignore_index=True)
         vincent_wide = vincentization(allpreds, MEMBERS)
-        cfactors = conformal_widen_factors(vincent_wide[vincent_wide["fold_id"] == CALIB_FOLD])
-        vincent_cal = score_wide(apply_conformal_widen(vincent_wide, cfactors))
+        vincent_cal, cfactors = conformal_recalibrate(vincent_wide)
+        vincent_cal = score_wide(vincent_cal)
 
         fold1 = vincent_cal[vincent_cal["fold_id"] == CALIB_FOLD]["wis"].mean()
         all_wis = vincent_cal["wis"].mean()
@@ -65,10 +64,8 @@ def main():
         results.append((label, fold1, all_wis, n_all, n_ex2024))
         print(f"{label}: fold1_wis={fold1:.2f}  all_wis={all_wis:.2f}  "
               f"normWIS_all={n_all:.4f}  normWIS_ex2024={n_ex2024:.4f}  "
-              f"conformal_factors={ {k: round(v,3) for k,v in cfactors.items()} }")
+              f"conformal_factors={ {k: round(v,3) for k,v in cfactors[max(cfactors)].items()} }")
 
-    print("\n(compare against currently deployed ensemble: fold1_wis=337.27, all_wis=1162.20, "
-          "normWIS_all=0.5610, normWIS_ex2024=0.3746)")
     if results:
         best = min(results, key=lambda r: r[1])  # best on fold 1 - the tuning discipline
         print(f"\nbest on fold 1 (the tuning-discipline metric): {best[0]}")

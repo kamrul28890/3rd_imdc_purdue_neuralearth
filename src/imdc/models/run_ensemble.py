@@ -17,8 +17,7 @@ from imdc.evaluation.postprocess import SIZE_AWARE_BOUNDS, apply_conformal_widen
     conformal_widen_factors, fit_size_aware_scale, state_burden_index
 from imdc.models.ensemble import inverse_wis_weights, score_wide, vincentization, weighted_ensemble
 
-# Fold used to calibrate ensemble weights AND the conformal recalibration factors (kept out of
-# the headline folds it is reported on, per the tuning-fold discipline).
+# Fold used to calibrate ensemble weights AND the recalibrations, always walk-forward (walk_forward).
 CALIB_FOLD = 1
 
 # Ensemble members chosen by fold-1 (tuning) performance + scale-free relative-WIS, NOT by
@@ -48,29 +47,55 @@ MEMBERS_SARIMAX = MEMBERS + [SARIMAX_MEMBER]
 SCORE_COLS = ["wis", "coverage_50", "coverage_80", "coverage_90", "coverage_95"]
 
 
-def size_aware_recalibrate(scored: pd.DataFrame, base_model: str, name: str, disease: str,
-                           calib_fold: int = CALIB_FOLD) -> tuple:
+def walk_forward(frame: pd.DataFrame, disease: str, fit, apply) -> tuple:
+    """Calibrate each fold only on calibration-fold weeks observed by that fold's training cutoff.
+
+    The calibration fold's last 15 weeks fall after fold 2's cutoff, so tuning on the whole fold
+    leaks part of the 2023 season into the fold-2 forecast. The calibration fold itself is scored
+    in-sample. Returns (recalibrated frame, {fold_id: fitted parameters}).
+    """
+    calib, fits, parts = frame[frame["fold_id"] == CALIB_FOLD], {}, []
+    for fold in get_folds(disease):
+        seen = calib if fold.id == CALIB_FOLD else calib[calib["date"] <= fold.train_cutoff]
+        fits[fold.id] = fit(seen.reset_index(drop=True))
+        parts.append(apply(frame[frame["fold_id"] == fold.id], fits[fold.id]))
+    return pd.concat(parts, ignore_index=True), fits
+
+
+def conformal_recalibrate(wide: pd.DataFrame, disease: str = "dengue") -> tuple:
+    """Walk-forward conformal widening. Returns (recalibrated wide frame, factors by fold)."""
+    return walk_forward(wide, disease, conformal_widen_factors, apply_conformal_widen)
+
+
+def size_aware_recalibrate(scored: pd.DataFrame, base_model: str, name: str, disease: str) -> tuple:
     """Size-aware (burden-scaled) recalibration of `base_model`'s scored backtest predictions.
 
-    Burden index from state cases up to the calibration fold's training cutoff; (a, b) fitted on
-    the calibration fold only (see postprocess.fit_size_aware_scale), then applied unchanged to
-    every fold. Returns (scored frame labelled `name`, params frame: one row per UF with a, b,
-    burden_z and the resulting scale s_u).
+    Burden index from state cases up to the calibration fold's training cutoff; (a, b) fitted
+    walk-forward (see postprocess.fit_size_aware_scale). Returns (scored frame labelled `name`,
+    params frame: one row per UF with a, b, burden_z and the resulting scale s_u, plus the fold-2
+    a, b; fits by fold). The params frame's a, b use the whole calibration fold: they apply from
+    fold 3 on and to the prospective forecast.
     """
-    cutoff = next(f for f in get_folds(disease) if f.id == calib_fold).train_cutoff
+    cutoff = next(f for f in get_folds(disease) if f.id == CALIB_FOLD).train_cutoff
     z = state_burden_index(aggregate_cases_to_state(load_cases(disease)), cutoff)
     base = scored[scored["model"] == base_model].drop(columns=["model"]).reset_index(drop=True)
     keep = [c for c in base.columns if c in ("disease", "uf", "date", "fold_id", "horizon_weeks",
                                                "origin_date", "observed_value") or c in QUANTILE_COLUMNS]
-    base = base[keep]
-    fit = fit_size_aware_scale(base[base["fold_id"] == calib_fold].reset_index(drop=True), z)
-    out = score_wide(apply_size_aware_scale(base, z, fit["a"], fit["b"]))
+    wide, fits = walk_forward(base[keep], disease, lambda c: fit_size_aware_scale(c, z),
+                              lambda d, fit: apply_size_aware_scale(d, z, fit["a"], fit["b"]))
+    out = score_wide(wide)
     out["model"] = name
+    last = fits[max(fits)]
     params = z.rename_axis("uf").reset_index().assign(
-        disease=disease, base_model=base_model, a=fit["a"], b=fit["b"], calib_fold=calib_fold,
-        burden_cutoff=cutoff.date().isoformat())
+        disease=disease, base_model=base_model, a=last["a"], b=last["b"], calib_fold=CALIB_FOLD,
+        burden_cutoff=cutoff.date().isoformat(), a_fold2=fits[2]["a"], b_fold2=fits[2]["b"])
     params["scale"] = (params["a"] + params["b"] * params["burden_z"]).clip(*SIZE_AWARE_BOUNDS)
-    return out, params, fit
+    return out, params, fits
+
+
+def _size_aware_line(fits: dict) -> str:
+    return ", ".join(f"fold {k}: a={f['a']:.2f} b={f['b']:.2f} (calibration WIS "
+                     f"{f['pooled_wis_unscaled']:.1f} -> {f['pooled_wis']:.1f})" for k, f in fits.items())
 
 
 def _load_all():
@@ -88,34 +113,36 @@ def main():
 
     vincent_wide = vincentization(allpreds, MEMBERS)
     vincent = score_wide(vincent_wide)
-    weights = inverse_wis_weights(allpreds, MEMBERS, tuning_fold=CALIB_FOLD)
-    invwis = score_wide(weighted_ensemble(allpreds, weights))
+    members = allpreds[allpreds["model"].isin(MEMBERS)]
+    invwis_wide, weights = walk_forward(members, "dengue", lambda c: inverse_wis_weights(c, MEMBERS, CALIB_FOLD),
+                                        weighted_ensemble)
+    invwis = score_wide(invwis_wide)
 
-    # Conformal recalibration of the ensemble's intervals: factors tuned on the tuning fold and
-    # applied to all folds. Widens mainly the outer tails, insuring against catastrophic
-    # underprediction in an extreme season (2024) for a small cost in normal ones -> better WIS
-    # and near-nominal coverage. This is the recommended submission variant.
-    cfactors = conformal_widen_factors(vincent_wide[vincent_wide["fold_id"] == CALIB_FOLD])
-    vincent_cal = score_wide(apply_conformal_widen(vincent_wide, cfactors))
+    # Conformal recalibration of the ensemble's intervals, the submitted variant. The submitted
+    # version tuned its factors on all of fold 1 for every fold, which leaked 15 weeks of 2023 into
+    # fold 2; that leak, not the widening itself, produced its apparent WIS gain (see walk_forward).
+    vincent_cal, cfactors = conformal_recalibrate(vincent_wide)
+    vincent_cal = score_wide(vincent_cal)
     vincent_cal["model"] = "ensemble_conformal"
-    pd.Series(cfactors, name="factor").rename_axis("interval_level").to_csv(METRICS_DIR / "conformal_factors.csv")
+    pd.DataFrame({"factor": cfactors[max(cfactors)], "factor_fold2": cfactors[2]})\
+        .rename_axis("interval_level").to_csv(METRICS_DIR / "conformal_factors.csv")
 
     # Size-aware recalibration (2026-11): the conformal factors above are fit to pooled coverage,
     # which SP/MG dominate, and over-widen low-burden states under a per-state metric such as the
     # organizers' Rv (paper Sec. "official"). This variant rescales each state's distribution by a
     # burden-dependent factor chosen on the tuning fold under a no-worse-pooled-WIS constraint.
-    vincent_sa, sa_params, sa_fit = size_aware_recalibrate(vincent, "ensemble_vincent",
+    vincent_sa, sa_params, sa_fits = size_aware_recalibrate(vincent, "ensemble_vincent",
                                                            "ensemble_size_aware", "dengue")
     sa_params.to_csv(METRICS_DIR / "size_aware_params.csv", index=False)
 
-    # SARIMAX-augmented ensemble: plain, conformal (factors refit on the tuning fold) and size-aware
-    # ((a, b) refit on the tuning fold), so each recalibration is compared on the same median.
+    # SARIMAX-augmented ensemble: plain, conformal and size-aware, each refit walk-forward on this
+    # ensemble, so each recalibration is compared on the same median.
     sx_wide = vincentization(allpreds, MEMBERS_SARIMAX).assign(model="ensemble_sarimax")
     sx = score_wide(sx_wide.drop(columns=["model"])).assign(model="ensemble_sarimax")
-    sx_cfactors = conformal_widen_factors(sx_wide[sx_wide["fold_id"] == CALIB_FOLD])
-    sx_cal = score_wide(apply_conformal_widen(sx_wide.drop(columns=["model"]), sx_cfactors))
+    sx_cal, sx_cfactors = conformal_recalibrate(sx_wide.drop(columns=["model"]))
+    sx_cal = score_wide(sx_cal)
     sx_cal["model"] = "ensemble_sarimax_conformal"
-    sx_sa, sx_sa_params, sx_sa_fit = size_aware_recalibrate(sx, "ensemble_sarimax",
+    sx_sa, sx_sa_params, sx_sa_fits = size_aware_recalibrate(sx, "ensemble_sarimax",
                                                             "ensemble_sarimax_size_aware", "dengue")
     sx_sa_params.to_csv(METRICS_DIR / "size_aware_sarimax_params.csv", index=False)
 
@@ -142,13 +169,12 @@ def main():
     )
     nwis.to_csv(METRICS_DIR / "final_leaderboard_normalized.csv", index=False)
 
-    print(f"Inverse-WIS weights (tuned on fold {CALIB_FOLD}):", {k: round(v, 3) for k, v in weights.items()})
-    print(f"Conformal widen factors (tuned on fold {CALIB_FOLD}):", {k: round(v, 2) for k, v in cfactors.items()})
-    print(f"Size-aware scale (tuned on fold {CALIB_FOLD}): a={sa_fit['a']:.2f} b={sa_fit['b']:.2f} "
-          f"(fold-1 pooled WIS {sa_fit['pooled_wis_unscaled']:.1f} -> {sa_fit['pooled_wis']:.1f})")
-    print(f"SARIMAX-augmented: conformal factors {({k: round(v, 2) for k, v in sx_cfactors.items()})}; "
-          f"size-aware a={sx_sa_fit['a']:.2f} b={sx_sa_fit['b']:.2f} "
-          f"(fold-1 pooled WIS {sx_sa_fit['pooled_wis_unscaled']:.1f} -> {sx_sa_fit['pooled_wis']:.1f})")
+    fmt = lambda d: {k: {m: round(v, 2) for m, v in f.items()} for k, f in d.items()}  # noqa: E731
+    print("Inverse-WIS weights by fold:", fmt(weights))
+    print("Conformal widen factors by fold:", fmt(cfactors))
+    print("Size-aware scale,", _size_aware_line(sa_fits))
+    print("SARIMAX-augmented: conformal factors by fold:", fmt(sx_cfactors))
+    print("SARIMAX-augmented: size-aware scale,", _size_aware_line(sx_sa_fits))
     print("\n=== Final leaderboard (overall mean WIS) ===")
     print(leaderboard.to_string(index=False))
     print("\n=== Official NORMALIZED WIS (sum WIS / sum cases; lower=better) ===")

@@ -48,15 +48,17 @@ def _wis_by_fold(df):
     for i, m in enumerate(ORDER):
         ys = [byf[(byf.model == m) & (byf.fold_id == f)]["wis"].values for f in folds]
         ys = [y[0] if len(y) else np.nan for y in ys]
-        ax.bar([f + (i - (n - 1) / 2) * w for f in folds], ys, w, color=C[m], label=LAB[m])
+        ax.plot([f + (i - (n - 1) / 2) * w for f in folds], ys, "o", ms=8, color=C[m], label=LAB[m])
     ax.set_yscale("log")
     ax.set_xticks(folds)
-    ax.set_xticklabels(["Fold 1\n2022-23", "Fold 2\n2023-24 (2024 outlier)", "Fold 3\n2024-25", "Fold 4\n2025-26 (partial)"])
+    ax.set_xticklabels(["2022-23", "2023-24\n(record epidemic)", "2024-25", "2025-26\n(partly observed)"])
     ax.set_ylabel("Mean WIS (log scale)")
     ax.set_title("Weighted interval score by model and season", loc="left", fontsize=12)
     ax.legend(frameon=False, fontsize=8, ncol=4, loc="upper center", bbox_to_anchor=(0.5, -0.13))
     for s in ["top", "right"]:
         ax.spines[s].set_visible(False)
+    ax.set_yticks([300, 500, 1000, 2000, 4000], ["300", "500", "1,000", "2,000", "4,000"])
+    ax.minorticks_off()
     ax.grid(axis="y", lw=0.5)
     plt.tight_layout()
     plt.savefig(FIGURES_DIR / "paper_wis_by_fold.png", dpi=300, bbox_inches="tight")
@@ -104,10 +106,11 @@ def _stability(df):
             continue
         ax.scatter(stats.loc[m, "mean"], stats.loc[m, "std"], color=C[m], s=70, zorder=3)
         ax.annotate(LAB[m], (stats.loc[m, "mean"], stats.loc[m, "std"]), fontsize=9,
-                    xytext=(6, 4), textcoords="offset points", color=C[m])
+                    xytext=(0, -14) if m == "ensemble_conformal" else (6, 4), color=C[m],
+                    ha="center" if m == "ensemble_conformal" else "left", textcoords="offset points")
     ax.axvline(0, color=MUTED, ls="--", lw=1)
-    ax.set_xlabel("Mean log(relative WIS vs. seasonal-naive), across folds\n(negative = better than baseline)")
-    ax.set_ylabel("Std. dev. of log(relative WIS) across folds\n(lower = more consistent)")
+    ax.set_xlabel("Mean log(relative WIS vs. seasonal-naive), across seasons\n(negative = better than baseline)")
+    ax.set_ylabel("Std. dev. of log(relative WIS) across seasons\n(lower = more consistent)")
     ax.set_title("Skill and season-to-season stability", loc="left", fontsize=12)
     for s in ["top", "right"]:
         ax.spines[s].set_visible(False)
@@ -137,8 +140,7 @@ def _metric_disagreement(df):
     ax.set_xticks([0, 1])
     ax.set_xticklabels(["Mean WIS\n(all seasons)", "Normalized WIS\n(ordinary seasons)"], fontsize=10)
     ax.set_yticks([])
-    ax.set_title("The best model depends on the metric", loc="left", fontsize=12)
-    ax.text(0.5, 0.2, "rank 1 = best (top)", transform=ax.transAxes, ha="center", fontsize=8, color=MUTED)
+    ax.set_title("The best model depends on the metric (rank 1 at the top)", loc="left", fontsize=12)
     for s in ["top", "right", "left"]:
         ax.spines[s].set_visible(False)
     plt.tight_layout()

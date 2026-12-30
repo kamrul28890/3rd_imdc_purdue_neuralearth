@@ -149,3 +149,31 @@ def test_inverse_wis_weights_favor_lower_wis():
     assert w["good"] > w["bad"]
     assert w["good"] + w["bad"] == pytest.approx(1.0)
     assert w["good"] == pytest.approx(0.8)  # (1/1)/((1/1)+(1/4)) = 0.8
+
+
+def test_recalibration_ignores_weeks_after_the_forecast_date():
+    """Fold 2 must not change when calibration weeks after its training cutoff change."""
+    from imdc.data.folds import get_folds
+    from imdc.models.run_ensemble import conformal_recalibrate
+
+    folds = get_folds("dengue")
+    cutoff = folds[1].train_cutoff
+    rng = np.random.default_rng(0)
+    parts = []
+    for f in folds:
+        dates = pd.date_range(f.target_start, f.target_end, freq="7D")
+        y = rng.lognormal(4, 1, len(dates))
+        d = pd.DataFrame({"uf": "SP", "date": dates, "fold_id": f.id, "observed_value": y, "pred": 50.0})
+        for level, w in [(50, 10), (80, 20), (90, 30), (95, 40)]:
+            d[f"lower_{level}"], d[f"upper_{level}"] = 50.0 - w, 50.0 + w
+        parts.append(d)
+    wide = pd.concat(parts, ignore_index=True)
+    late = (wide["fold_id"] == 1) & (wide["date"] > cutoff)
+    assert late.sum() == 15
+    changed = wide.assign(observed_value=wide["observed_value"].where(~late, 1e6))
+
+    a, fits_a = conformal_recalibrate(wide)
+    b, fits_b = conformal_recalibrate(changed)
+    pd.testing.assert_frame_equal(a[a["fold_id"] == 2].drop(columns="observed_value"),
+                                  b[b["fold_id"] == 2].drop(columns="observed_value"))
+    assert fits_a[2] == fits_b[2] and fits_a[3] != fits_b[3]

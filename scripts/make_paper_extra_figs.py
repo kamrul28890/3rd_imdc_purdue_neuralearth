@@ -1,7 +1,7 @@
 """Two additional paper figures.
 
 paper_design.png     study design: national weekly dengue trend + the four-fold backtest timeline.
-paper_skill_map.png  state-level forecast skill of the conformal ensemble (normalized WIS choropleth).
+paper_skill_map.png  state-level forecast skill of the median ensemble (normalized WIS choropleth).
 """
 import os
 
@@ -44,6 +44,10 @@ def design_figure():
         axB.broken_barh([(c, ts - c)], (y - 0.28, 0.56), facecolors=C_GAP, alpha=0.6)
         axB.broken_barh([(ts, te - ts)], (y - 0.28, 0.56), facecolors=C_TARGET)
         axB.plot([c, c], [y - 0.36, y + 0.36], color=INK, lw=1.6)
+    # weeks of the fold-1 evaluation window that fall after fold 2's cutoff: off limits for tuning fold 2
+    c2, te1 = mdates.date2num(folds[1].train_cutoff), mdates.date2num(folds[0].target_end)
+    axB.broken_barh([(c2, te1 - c2)], (0.72, 0.56), facecolors="none", edgecolor="white", hatch="////", lw=0)
+    axB.plot([c2, c2], [0.64, 1.64], color="#e34948", lw=1.2, ls=":")
     axB.set_yticks([1, 2, 3, 4])
     axB.set_yticklabels(["Fold 1", "Fold 2\n(2024)", "Fold 3", "Fold 4\n(partial)"], fontsize=9)
     axB.invert_yaxis()
@@ -55,8 +59,10 @@ def design_figure():
     from matplotlib.lines import Line2D
     axB.legend(handles=[Line2D([0], [0], color=INK, lw=1.6, label="training cutoff"),
                         Patch(facecolor=C_GAP, alpha=0.6, label="15-week gap"),
-                        Patch(facecolor=C_TARGET, label="evaluation window")],
-               frameon=False, fontsize=8, ncol=3, loc="upper center", bbox_to_anchor=(0.5, -0.12))
+                        Patch(facecolor=C_TARGET, label="evaluation window"),
+                        Patch(facecolor=C_TARGET, edgecolor="white", hatch="////",
+                              label="fold-1 weeks unseen at the fold-2 cutoff")],
+               frameon=False, fontsize=8, ncol=2, loc="upper center", bbox_to_anchor=(0.5, -0.12))
     axB.spines[["top", "right", "left"]].set_visible(False)
     fig.tight_layout()
     fig.savefig(FIGURES_DIR / "paper_design.png", dpi=300, bbox_inches="tight")
@@ -66,7 +72,7 @@ def design_figure():
 
 def skill_map():
     df = pd.read_csv(METRICS_DIR / "final_scored.csv", low_memory=False)
-    d = df[df.model == "ensemble_conformal"].copy()
+    d = df[df.model == "ensemble_vincent"].copy()
     d["wis"] = pd.to_numeric(d["wis"], errors="coerce")
     d["observed_value"] = pd.to_numeric(d["observed_value"], errors="coerce")
     g = d.groupby("uf")
@@ -84,7 +90,7 @@ def skill_map():
     states.plot(column="nwis", cmap="YlOrRd", ax=ax, edgecolor="white", lw=0.4, legend=True,
                 missing_kwds={"color": "#e0e0e0", "label": "not forecast"},
                 legend_kwds={"label": "Normalized WIS (lower = better)", "shrink": 0.55})
-    ax.set_title("State-level forecast skill, conformal ensemble", loc="left", fontsize=12, fontweight="bold")
+    ax.set_title("State-level forecast skill, median ensemble", loc="left", fontsize=12, fontweight="bold")
     ax.axis("off")
     fig.tight_layout()
     fig.savefig(FIGURES_DIR / "paper_skill_map.png", dpi=300, bbox_inches="tight")
