@@ -70,7 +70,7 @@ results/figures/              # paper-ready figures
 submissions/validation/       # platform-ready forecast files per track/season/geography
 tests/                        # leakage, WIS correctness, determinism, every model
 notebooks/                    # 00 data audit, 01/02 EDA (executed)
-reports/                      # data_findings + modeling_results (LaTeX + compiled PDF)
+reports/                      # data_findings + modeling_results (LaTeX + PDF; use the _v2 files)
 paper/                        # manuscript + supporting information (LaTeX + PDF)
 docs/                         # PLAN, FUTURE_WORK, PAPER_PLAN, IMPROVEMENTS
 data/raw/data_imdc_2026/      # official dataset (Git LFS)
@@ -78,8 +78,9 @@ data/processed/               # regenerable feature cache (gitignored; auto-rebu
 Makefile                      # `make reproduce` regenerates every result from raw data
 ```
 
-Additional documentation: `MODEL_CARD.md` (condensed model card), `reports/modeling_results_report.pdf`
-(full methodology & results), `paper/imdc_paper.pdf` (manuscript), `docs/` (plans and roadmap).
+Additional documentation: `MODEL_CARD.md` (condensed model card), `reports/modeling_results_report_v2.pdf`
+(results summary), `reports/data_findings_report_v2.pdf` (data audit), `paper/imdc_paper_v2.pdf` (manuscript),
+`paper/imdc_presentation_v2.pdf` (slides), `docs/` (dated plans and logs).
 
 ---
 
@@ -174,7 +175,7 @@ official validation seasons (2022–23, 2023–24, 2024–25, 2025–26).
 
 Full methodology, per-fold analysis, and the WIS scale-dependence findings are in
 the manuscript (`paper/imdc_paper_v2.pdf`; `paper/CHANGES_v2.md` lists what changed).
-`reports/modeling_results_report.pdf` and `paper/imdc_paper.pdf` predate the December 2026 corrections. Every step is
+Files in `reports/` and `paper/` without `_v2` in the name predate the December 2026 corrections. Every step is
 reproducible with `make reproduce`.
 
 ---
@@ -195,8 +196,8 @@ mechanically, not by convention:
   training cutoff and the target window. No feature can see a value dated after EW 25.
 - **The ECMWF seasonal *forecast* product is filtered by issue date, not target date.** It is a
   legitimate future covariate only when the forecast was *issued* on or before the cutoff, so
-  `cutoff_filter_forecasting_climate` keeps rows whose `reference_month <= cutoff month` — never a
-  forecast issued later that happens to describe the target period.
+  `src/imdc/features/panel.py::_attach_ecmwf` uses, for each target month, the latest forecast issued up to the
+  forecast origin's month, never one issued later (tested in `tests/test_panel_leakage.py`).
 - **A hard leakage assertion guards the whole pipeline.** `src/imdc/data/validate.py::assert_no_leakage`
   raises if any training row is dated beyond the cutoff, and `tests/` includes dedicated leakage
   tests so a future refactor cannot silently reintroduce it.

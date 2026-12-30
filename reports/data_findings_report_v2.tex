@@ -1,0 +1,254 @@
+\documentclass[11pt]{article}
+\usepackage[a4paper,margin=2.5cm]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern,graphicx,booktabs,amsmath,caption,microtype,placeins}
+\usepackage[hidelinks]{hyperref}
+\captionsetup{font=small,labelfont=bf}
+\graphicspath{{../results/figures/}}
+\title{IMDC 2026: data audit and exploratory analysis\\[4pt]\large Version 2, on data through 21 June 2026}
+\author{Team Neural Earth}
+\date{December 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+\noindent This report describes the data of the 3rd Infodengue-Mosqlimate Dengue Challenge (IMDC 2026) and what they imply for forecasting. It updates the report
+of July 2026, which used data ending on 8 March 2026. The case tables are complete and contain no duplicates or negative counts. They do contain 15 weeks between each
+forecast date and the season to be forecast, which no flag marks and which must be removed by date. Dengue in 2024 reached 6.67 million
+cases, four times any other year since 2010. Cases follow temperature by about 12 weeks, but most of that correlation
+is the shared yearly cycle. The new data add one fault: a week in April 2026 in which the search-access table holds only zeros. Section~\ref{sec:changes} lists the statements of the first report that
+no longer hold.
+\end{abstract}
+
+\section{Background}
+The challenge asks teams for weekly probabilistic forecasts of dengue in 26 of Brazil's 27 states (Espirito Santo is excluded). Optional tracks cover
+15 cities for dengue, and 26 states and 10 cities for chikungunya. Each forecast consists of a median and the 50, 80, 90 and 95 percent prediction intervals for every week of a season. Teams first
+forecast four past seasons under the rules of a real forecast, and then the season 2026--27, which had not started. The results of the first edition, held in 2024, were published by
+Araujo et al.\ (2026, \emph{PNAS} 123(7):e2508989123).
+
+\section{The dataset}
+The organizers distribute the dataset as one archive of about 800 MB. It covers all 5{,}570 municipalities (Table~\ref{tab:files}).
+
+\begin{table}[htbp]
+\centering\small
+\caption{Files in the dataset.}
+\label{tab:files}
+\begin{tabular}{@{}p{0.2\textwidth}p{0.36\textwidth}p{0.13\textwidth}p{0.2\textwidth}@{}}
+\toprule
+\textbf{Table} & \textbf{Content} & \textbf{Resolution} & \textbf{Coverage} \\
+\midrule
+Dengue cases & Weekly cases by municipality & Weekly & 2010-01 to 2026-06 \\
+Chikungunya cases & Weekly cases by municipality & Weekly & 2013-12 to 2026-06 \\
+Observed climate & ERA5 temperature, precipitation, pressure and humidity & Weekly & 1999-12 to 2026-06 \\
+Climate forecast & ECMWF seasonal forecast, up to 6 months ahead & Monthly & issued 2010-01 to 2026-07 \\
+Ocean indices & ENSO, IOD and PDO & Weekly, national & 1993-01 to 2026-06 \\
+Environment & K\"oppen climate class and biome & Fixed & \\
+Population & Yearly estimates by municipality & Yearly & 2001 to 2027 \\
+Search access & Dengue-related page views in the Afya Whitebook & Daily & 2021-01 to 2026-05 \\
+Health regions and maps & Municipality to region and state; three shape files & Fixed & \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The population estimates end in 2025. We extrapolated 2026 and 2027 ourselves (\path{scripts/extrapolate_population.py}).
+
+\subsection{Seasons and forecast dates}
+Flags in the case tables mark, for each of four backtests, the training weeks and the season to be forecast. We read the dates in Table~\ref{tab:folds} from these flags. They are the same for both
+diseases.
+
+\begin{table}[htbp]
+\centering\small
+\caption{The four backtests.}
+\label{tab:folds}
+\begin{tabular}{@{}llllr@{}}
+\toprule
+\textbf{Season} & \textbf{Data up to} & \textbf{First week} & \textbf{Last week} & \textbf{Weeks} \\
+\midrule
+2022--23 & 2022-06-19 & 2022-10-09 & 2023-10-01 & 52 \\
+2023--24 & 2023-06-18 & 2023-10-08 & 2024-09-29 & 52 \\
+2024--25 & 2024-06-16 & 2024-10-06 & 2025-09-28 & 52 \\
+2025--26 & 2025-06-15 & 2025-10-05 & 2026-06-21 & 38 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Between the forecast date and the first week of each season lie 15 weeks that belong to neither the training data nor the season. Their case counts are real
+and unmasked, and the flags are simply false. A filter written as ``everything that is not the season'' therefore lets 15 weeks of future data into training. We
+reproduced this error on purpose, and an automated test checks that our date filter prevents it. The climate, ocean and search tables have no flags at all, so each needs the same filter.
+
+The same 15 weeks caught us once more in a form that this check did not cover. We tuned the widths of prediction intervals on the whole 2022--23 season, which
+ended after the forecast date of 2023--24. The report on model results describes that leak and its correction.
+
+The 2025--26 season is incomplete. The data end on 21 June 2026, so 38 of its 52 weeks can be scored, against 23 in the first report.
+
+\subsection{Completeness}
+Table~\ref{tab:integrity} lists the checks. The case tables passed all of them.
+
+\begin{table}[htbp]
+\centering\small
+\caption{Completeness checks.}
+\label{tab:integrity}
+\begin{tabular}{@{}p{0.52\textwidth}p{0.42\textwidth}@{}}
+\toprule
+\textbf{Check} & \textbf{Result} \\
+\midrule
+Dengue rows, found and expected & 4{,}790{,}200 of 4{,}790{,}200 \\
+Chikungunya rows & 3{,}631{,}640 of 3{,}631{,}640 \\
+Climate rows & 7{,}699{,}161 of 7{,}699{,}161 \\
+Search-access rows & 8{,}963{,}730, of which 12 repeat a municipality and day \\
+Repeated weeks or negative counts, both diseases & none \\
+Weeks not dated on a Sunday & none \\
+Target cities (15 for dengue, 10 for chikungunya) & match the challenge rules \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The other tables have small faults. Three municipalities (2916104 and 2919926 in Bahia, 2605459 in Pernambuco) have no observed climate, and the last of them accounts for all 1{,}080
+missing values in the climate forecast. One municipality in the population table (5101837, 5{,}877 people) appears in no other table. The 12 repeated rows in the
+search table hold different counts and must be added together, not dropped.
+
+The search table also reports zero views in every municipality for the week of 26 April 2026. Views stood at 1{,}404 in the week before and 1{,}378 in the week after, so this is a gap in the source and not a
+fall in interest. We fill it by interpolation. Left in place, this single week lowers the correlation in Section~\ref{sec:search} from 0.90 to 0.77.
+
+\section{Cases over time and between states}
+All counts below are sums over the 26 challenge states.
+
+\subsection{The 2024 epidemic}
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=0.9\textwidth]{national_weekly_trends.png}
+\caption{Weekly cases of dengue (top) and chikungunya (bottom) in the 26 states.}
+\label{fig:trend}
+\end{figure}
+
+Dengue peaked at 440{,}538 cases in the week of 17 March 2024 (Figure~\ref{fig:trend}). In the other years the highest week ranged from 9{,}491 cases (2017) to 108{,}371 (2023). The annual total of
+2024 was 6.67 million. The next largest were 2025 (1.69 million), 2015 (1.67 million) and 2023 (1.64 million), and the median of
+2011 to 2025 was 1.38 million. The 2026 season has been small so far, with 0.40 million cases by 21 June and a highest week of 22{,}269.
+
+Chikungunya behaved differently. Its highest week also fell in 2024 (17{,}521 cases), but its largest annual total was in 2016 (286{,}543, against 262{,}093 in 2024). Between those two years
+the totals moved between 67{,}587 and 186{,}657 without a steady rise.
+
+For modeling, one epidemic year can dominate both training and scores. We therefore model the logarithm of incidence and report scores with and without 2023--24.
+
+\subsection{Seasonality}
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=0.49\textwidth]{dengue_climatology.png}\hfill
+\includegraphics[width=0.49\textwidth]{dengue_peak_week_distribution.png}
+\caption{Left: median and interquartile range of weekly dengue cases by week of the year. Right: week of the annual peak, for all states and years from 2011 to 2025. The bar at week 52 holds peaks next to New Year, where the week count wraps around.}
+\label{fig:season}
+\end{figure}
+
+Dengue has one national peak each year, between late February and early May (Figure~\ref{fig:season}). States differ in timing. The median peak falls in week 14, and
+half of the 390 state-years peak between weeks 9 and 19. A model that uses one national calendar will therefore miss the timing of many states, and all our models use the history of each state.
+
+\subsection{Differences between states}
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=0.7\textwidth]{dengue_state_year_heatmap.png}
+\caption{Annual dengue cases by state, on a logarithmic scale.}
+\label{fig:heat}
+\end{figure}
+
+Six states reported 76 percent of all cases from 2011 to 2025: S\~ao Paulo (6.24 million), Minas Gerais (4.34), Paran\'a (1.74), Goi\'as (1.73), Rio de Janeiro (1.21) and Bahia
+(0.84). Any score that adds up errors in cases mostly measures these states, so scores relative to a baseline or to case counts are needed beside it.
+
+The South has changed. Rio Grande do Sul reported fewer than 5 cases per 100{,}000 people in each year from 2011 to 2014, and at least 354 in each year from 2022 to 2025. In Santa Catarina incidence rose from at most 5 to at least
+360 over the same periods (Figure~\ref{fig:heat}). For these states, long historical averages understate the present risk. The data alone do not show the cause.
+
+\subsection{Dengue and chikungunya together}
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=0.4\textwidth]{dengue_vs_chik_state_year_scatter.png}
+\caption{Annual dengue and chikungunya cases, one point per state and year.}
+\label{fig:both}
+\end{figure}
+
+Years with much dengue in a state tend to have more chikungunya (Figure~\ref{fig:both}). The correlation of the logarithms is 0.47 over 309 state-years with cases of both. The link is too weak for one disease to
+stand in for the other, so we forecast each from its own history.
+
+\section{Climate, oceans, searches and climate zones}
+
+\subsection{Climate lags}
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=\textwidth]{climate_lag_cross_correlation.png}
+\caption{Correlation of national log cases with climate at different lags. At positive lags, climate comes first.}
+\label{fig:lag}
+\end{figure}
+
+Cases correlate most strongly with temperature 12 weeks earlier ($r=0.72$), precipitation 9 weeks earlier ($r=0.60$) and humidity 4 weeks earlier ($r=0.59$) (Figure~\ref{fig:lag}). Cases and climate both follow
+the calendar, however, and two yearly cycles correlate at some lag even when neither affects the other.
+
+The first report left this check open. We now subtract from each series its average for the same week of the year. The strongest correlations fall to 0.26 for temperature (14 weeks), 0.06 for precipitation (5 weeks) and
+$-0.12$ for humidity (15 weeks). Only the temperature signal remains, and it is modest. This agrees with the backtests, in which XGBoost alone scored better without observed climate (1167 against 1191).
+
+\subsection{Ocean indices}
+The annual number of cases is almost uncorrelated with the average ENSO index of the year ($r=0.07$, 15 years). A national average would hide effects that differ between regions, and
+fifteen points could not settle the question in any case. The models receive the ocean indices at weekly resolution and learn their effect together with the state features.
+
+\subsection{Search access}\label{sec:search}
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=0.85\textwidth]{access_afya_vs_cases.png}
+\caption{Top: log cases and rescaled log page views. Bottom: their correlation at lags of up to 8 weeks. At positive lags, page views come first.}
+\label{fig:access}
+\end{figure}
+
+Dengue-related page views in the Afya Whitebook, a medical reference, follow cases closely (Figure~\ref{fig:access}). The correlation is 0.90 in the same week and 0.89 to 0.90 one week earlier or later. Page views do not lead cases, so they
+offer little for forecasts that start 16 weeks ahead. They may help to estimate the most recent weeks, whose case reports are still incomplete. We did not test this.
+
+\subsection{Climate zones}
+
+\begin{table}[htbp]
+\centering\small
+\caption{Median yearly dengue incidence of municipalities by K\"oppen class, 2011 to 2025.}
+\label{tab:koppen}
+\begin{tabular}{@{}lrr@{}}
+\toprule
+\textbf{Class} & \textbf{Cases per 100{,}000} & \textbf{Municipalities} \\
+\midrule
+Aw (tropical savanna) & 171.2 & 1{,}337 \\
+Cwa (humid subtropical, dry winter) & 152.6 & 407 \\
+BSh (hot semi-arid) & 76.7 & 420 \\
+Am (tropical monsoon) & 72.0 & 396 \\
+As (tropical, dry summer) & 51.8 & 892 \\
+Af (tropical rainforest) & 35.2 & 220 \\
+Cwb (subtropical highland, dry winter) & 34.6 & 355 \\
+Cfa (humid subtropical) & 17.0 & 1{,}138 \\
+Cfb (temperate oceanic) & 0.0 & 405 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Incidence differs strongly between climate zones (Table~\ref{tab:koppen}). The median is 171 cases per 100{,}000 in the tropical savanna and zero in the temperate oceanic zone, which lies mostly in the South.
+The models receive the share of each state's population living in each zone.
+
+\FloatBarrier
+\section{Statements of the first report that changed}\label{sec:changes}
+\begin{itemize}
+\item The second-largest dengue year is 2025 (1.69 million), not 2023.
+\item The 2024 total was described as nine times the median year. It is 4.8 times.
+\item Highest weeks in other years were given as 40{,}000 to 100{,}000. They range from 9{,}491 to 108{,}371.
+\item The year 2024 was called an outlier for both diseases. For chikungunya, 2016 had more cases.
+\item Climate lags were proposed as a guide for model inputs. Most of the correlation disappears without the yearly cycle.
+\item The rise in the South was attributed to a warming climate, without a source. We report the rise only.
+\item The correlation between dengue and chikungunya is 0.47 (309 state-years), not 0.51 (335).
+\end{itemize}
+
+\section{What the data imply for forecasting}
+The case data can be used as delivered. The main risk lies in dates: every table, and every tuning step, must be cut at the forecast date. Scores need two views, one weighted by cases
+and one that treats states or seasons equally, because six states and one epidemic dominate the totals. Climate history adds little beyond the calendar and recent cases, which directs attention to case history and
+climate forecasts. Finally, the seasons differ so much that four of them, one incomplete, support only cautious conclusions about which model is best.
+
+The notebooks in \path{notebooks/} produce the figures and checks, and \path{scripts/data_report_numbers.py} prints the remaining numbers.
+
+\end{document}

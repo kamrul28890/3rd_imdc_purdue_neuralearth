@@ -12,6 +12,7 @@ import pandas as pd
 import pytest
 
 from imdc.data.folds import get_folds
+from imdc.features import panel as panel_module
 from imdc.features.panel import OBSERVED_CLIMATE_COLS, build_panel, build_prediction_features
 
 SMALL_UFS = ["SP", "RJ"]
@@ -91,3 +92,15 @@ def test_no_gap_week_rows_as_origin(panel_fold1):
     fold, panel, _ = panel_fold1
     gap_mask = (panel["origin_date"] > fold.train_cutoff) & (panel["origin_date"] < fold.target_start)
     assert gap_mask.sum() == 0
+
+
+def test_ecmwf_features_ignore_forecasts_issued_after_the_origin(monkeypatch):
+    """The latest forecast issued up to the origin month is used, never a later one."""
+    m = pd.Timestamp
+    issued = pd.DataFrame({"uf": "SP", "reference_month": [m("2022-05-01"), m("2022-06-01"), m("2022-07-01")],
+                           "target_month": m("2022-10-01"), "ecmwf_temp": [1.0, 2.0, 3.0], "ecmwf_humid": 0.0, "ecmwf_precip": 0.0}
+                          ).astype({"reference_month": "datetime64[ns]", "target_month": "datetime64[ns]"})
+    monkeypatch.setattr(panel_module, "state_ecmwf_full", lambda: issued)
+    rows = pd.DataFrame({"uf": "SP", "origin_date": [m("2022-06-19"), m("2022-04-17")], "target_date": m("2022-10-09")})
+    out = panel_module._attach_ecmwf(rows).set_index("origin_date")["ecmwf_temp"]
+    assert out[m("2022-06-19")] == 2.0 and np.isnan(out[m("2022-04-17")])

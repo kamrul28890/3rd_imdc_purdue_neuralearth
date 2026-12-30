@@ -1,5 +1,10 @@
 # Manuscript-to-submission workflow — IMDC 2026 paper (2026-09-12)
 
+> **Superseded results (note of 30 December 2026).** This is a dated working document and its text is left as written.
+> The scores in it predate the December 2026 corrections. Its claim that conformal recalibration improved the ensemble (1234 to
+> 1162) came from a calibration leak; without the leak the scores are 1232 and 1230. Current results are in the README, and
+> `paper/CHANGES_v2.md` lists every finding that changed.
+
 The ordered checklist for turning the current draft into a submission-ready manuscript for PLOS
 Computational Biology, executed one step at a time as the user asked. Each step closes specific
 items from `docs/MANUSCRIPT_GAP_AUDIT.md` (the diagnosis) using the exact checklist in

@@ -1,0 +1,185 @@
+\documentclass[11pt]{article}
+\usepackage[a4paper,margin=2.5cm]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern,graphicx,booktabs,amsmath,caption,microtype}
+\usepackage[hidelinks]{hyperref}
+\captionsetup{font=small,labelfont=bf}
+\graphicspath{{../results/figures/}}
+\title{IMDC 2026: backtesting and model results\\[4pt]\large Version 2, on corrected results}
+\author{Team Neural Earth}
+\date{December 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+\noindent This report gives the current results of our dengue and chikungunya forecasting models for the 3rd Infodengue-Mosqlimate Dengue
+Challenge. It replaces the report of July 2026, which covered three baselines and LightGBM on data ending in March 2026.
+We now score all models on data through 21 June 2026, after correcting three programming errors and one
+calibration leak. No model was best in every season. The median ensemble that we submitted scored a mean weighted interval score of 1232,
+against 1379 for the seasonal-naive baseline. An earlier claim, that recalibrating its intervals made it 6 percent better, was wrong and is withdrawn.
+For chikungunya, LightGBM alone was best in every season. The manuscript (\texttt{paper/imdc\_paper\_v2.pdf}) gives the full
+analysis with uncertainty intervals.
+\end{abstract}
+
+\section{What changed since the first report}
+The first report compared LightGBM with three baselines. It found LightGBM slightly ahead on mean score (1309 against 1327 for the
+climatological baseline) and suggested an ensemble. Four things have changed.
+
+\begin{itemize}
+\item \textbf{Data.} The 2025--26 season now has 38 of its 52 weeks instead of 23. On the refreshed data and corrected code, LightGBM scores 1302 and
+the climatological model 1258, so the first report's main ranking is reversed. LightGBM failed in the ordinary seasons of 2024--25 and
+2025--26 (Table~\ref{tab:season}).
+\item \textbf{Models.} XGBoost replaced LightGBM for dengue. A GRU, a mechanistic model, SARIMAX, Prophet, a surge template and
+several ensembles were added.
+\item \textbf{Corrections.} The climatological window was shifted by one week. The GRU was trained and run on inputs that ended one week apart. Cached
+inputs were not rebuilt after data updates. Fixing these errors changed the ensembles' mean score by at most 0.6 percent.
+\item \textbf{Leak.} The widths of the ensemble's intervals had been tuned on weeks that lay after a forecast date
+(Section~\ref{sec:leak}).
+\end{itemize}
+
+\section{Backtest and scoring}
+Each of the four seasons is forecast from data up to a fixed date in mid-June: 19 June 2022, 18 June 2023, 16 June 2024 and 15 June 2025.
+The forecasts cover October to the following September, 16 to 67 weeks ahead, for 26 states. Espirito Santo is excluded by the challenge rules.
+The 15 weeks between the forecast date and the season are present in the data and not flagged, so the backtest removes them by date from every table.
+
+Forecasts are scored with the weighted interval score (WIS). For the median $m$, four central intervals $[l_k,u_k]$ with $\alpha_k\in\{0.5,0.2,0.1,0.05\}$, and
+the observed count $y$,
+\[
+\mathrm{WIS}=\frac{1}{4.5}\Big[\tfrac12|y-m|+\sum_{k=1}^{4}\tfrac{\alpha_k}{2}\Big\{(u_k-l_k)+\tfrac{2}{\alpha_k}\max(0,l_k-y)+\tfrac{2}{\alpha_k}\max(0,y-u_k)\Big\}\Big].
+\]
+This equals twice the mean pinball loss over the nine quantile levels, and the tests compare the two formulas. The normalized score (nWIS) is
+total WIS divided by total cases, which lets seasons of different size be compared. We also report coverage, the share of weeks that fell inside an interval.
+
+The test suite has 137 tests. They cover the date rules, the scores, each model family and the submission format.
+
+\section{Dengue results}
+Table~\ref{tab:all} gives the overall scores and Table~\ref{tab:season} the scores by season. Three patterns matter for choosing a model.
+
+First, the season decides the ranking. The GRU was among the best single models in 2022--23 and 2024--25 and the worst of all in the
+2023--24 epidemic (4001). LightGBM did well in the epidemic (3332) and poorly in the next two seasons. The median ensemble was
+never the worst.
+
+Second, the score decides the ranking too. The epidemic season dominates mean WIS. When it is left out, the GRU has a better normalized score than XGBoost (0.356 against
+0.434), although its overall mean is much worse.
+
+Third, intervals were too narrow in most models. The 95 percent intervals of the median ensemble contained 87 percent of outcomes, and those of the GRU 72 percent.
+The surge template came closest at that level (96 percent), but its 50 percent intervals were too wide.
+
+\begin{table}[htbp]
+\centering\small
+\caption{Dengue scores in 26 states over four seasons. Held-out excludes 2022--23, the season used for calibration. Ordinary excludes 2023--24. The best
+score in each column is in bold. $^\dagger$Devised after the organizers' validation results were known.}
+\label{tab:all}
+\begin{tabular}{@{}lrrrrrrrr@{}}
+\toprule
+ & \multicolumn{2}{c}{\textbf{Mean WIS}} & \multicolumn{2}{c}{\textbf{nWIS}} & \multicolumn{4}{c}{\textbf{Coverage (\%)}} \\
+\textbf{Model} & all & held-out & all & ordinary & 50 & 80 & 90 & 95 \\
+\midrule
+Median ensemble & 1232 & 1560 & 0.595 & 0.373 & 43 & 73 & 82 & 87 \\
+Conformal ensemble & 1230 & 1557 & 0.594 & 0.380 & 46 & 73 & 86 & 91 \\
+Size-aware ensemble$^\dagger$ & 1176 & 1484 & 0.568 & 0.373 & 43 & 73 & 83 & 87 \\
+Four-member ensemble (SARIMAX added)$^\dagger$ & 1188 & 1502 & 0.573 & \textbf{0.300} & 48 & 78 & 88 & 92 \\
+Four-member, size-aware$^\dagger$ & \textbf{1161} & 1467 & \textbf{0.561} & 0.307 & 45 & 77 & 87 & 91 \\
+\addlinespace
+Surge template & 1170 & \textbf{1419} & 0.565 & 0.449 & 65 & 88 & 93 & 96 \\
+XGBoost & 1191 & 1489 & 0.575 & 0.434 & 48 & 79 & 88 & 92 \\
+Mechanistic & 1238 & 1520 & 0.598 & 0.450 & 55 & 80 & 86 & 90 \\
+Climatological & 1258 & 1574 & 0.607 & 0.403 & 48 & 74 & 83 & 85 \\
+GRU (quantile loss) & 1288 & 1641 & 0.622 & 0.399 & 37 & 62 & 75 & 83 \\
+LightGBM & 1302 & 1650 & 0.628 & 0.550 & 48 & 79 & 89 & 93 \\
+GRU & 1337 & 1704 & 0.645 & 0.356 & 30 & 55 & 65 & 72 \\
+SARIMAX (order per season) & 1528 & 1910 & 0.737 & 0.776 & 52 & 76 & 84 & 88 \\
+\addlinespace
+Seasonal-naive & 1379 & 1701 & 0.666 & 0.468 & 43 & 78 & 87 & 92 \\
+Naive & 1557 & 1862 & 0.752 & 0.713 & 41 & 73 & 81 & 87 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[htbp]
+\centering\small
+\caption{Dengue mean WIS by season. Values for 2025--26 cover 38 of 52 weeks.}
+\label{tab:season}
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+\textbf{Model} & \textbf{2022--23} & \textbf{2023--24} & \textbf{2024--25} & \textbf{2025--26} \\
+\midrule
+Median ensemble & 338 & 3564 & 396 & 411 \\
+Conformal ensemble & 337 & 3535 & 408 & 421 \\
+Size-aware ensemble$^\dagger$ & 336 & 3355 & 386 & 426 \\
+Four-member ensemble (SARIMAX added)$^\dagger$ & 328 & 3598 & 286 & 299 \\
+Four-member, size-aware$^\dagger$ & 328 & 3481 & 296 & 312 \\
+\addlinespace
+XGBoost & 376 & 3238 & 484 & 470 \\
+Climatological & 393 & 3575 & 497 & 311 \\
+GRU & 333 & 4001 & \textbf{270} & 524 \\
+Mechanistic & 468 & 3371 & 551 & 312 \\
+GRU (quantile loss) & \textbf{322} & 3698 & 449 & 457 \\
+LightGBM & 352 & 3332 & 665 & 697 \\
+Surge template & 489 & \textbf{3118} & 511 & 336 \\
+SARIMAX (order per season) & 484 & 3548 & 1528 & \textbf{190} \\
+\addlinespace
+Seasonal-naive & 500 & 3848 & 581 & 293 \\
+Naive & 726 & 3833 & 1056 & 266 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.5\textwidth]{paper_coverage.png}
+\caption{Share of outcomes inside each prediction interval. A calibrated model follows the diagonal.}
+\label{fig:cov}
+\end{figure}
+
+\section{The recalibration leak}\label{sec:leak}
+To correct the narrow intervals, we learned widening factors from the 2022--23 season and applied them to later seasons. The held-out score
+improved by 89.8 (95 percent interval 16 to 184), and we reported this as our largest gain. But 2022--23 ended on 1 October 2023, and
+the 2023--24 forecast was issued with data up to 18 June 2023. The last 15 weeks of tuning data were therefore not available at the forecast date. Using only
+the weeks observed by each forecast date, the change is $-3.4$ (interval $-15$ to 7). Relative to the organizers' reference model, the typical
+state becomes 7 percent worse (Figure~\ref{fig:leak}).
+
+The forecast that the organizers scored did not use recalibration. The code now applies the date rule, and a test fails if a later week
+changes the factors.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\textwidth]{paper_leak.png}
+\caption{Effect of recalibration with and without the leak, for four training runs of the GRU.}
+\label{fig:leak}
+\end{figure}
+
+\section{Chikungunya and city forecasts}
+LightGBM was the best chikungunya model in every season (Table~\ref{tab:chik}), and we submitted it for that target. Combining it with weaker models only diluted it.
+For cities, the climatological model was the strongest of the three simple models that we tested. Its normalized score was 0.601 for dengue in 15 cities and 0.870 for
+chikungunya in 10 cities.
+
+\begin{table}[htbp]
+\centering\small
+\caption{Chikungunya in 26 states: mean WIS overall and by season, and coverage of the 50 and 90 percent intervals.}
+\label{tab:chik}
+\begin{tabular}{@{}lrrrrrrr@{}}
+\toprule
+\textbf{Model} & \textbf{All} & \textbf{2022--23} & \textbf{2023--24} & \textbf{2024--25} & \textbf{2025--26} & \textbf{50\%} & \textbf{90\%} \\
+\midrule
+LightGBM & \textbf{79.1} & \textbf{81.2} & \textbf{120.2} & \textbf{69.2} & \textbf{33.4} & 47 & 88 \\
+Median ensemble & 89.3 & 88.7 & 140.6 & 73.6 & 41.4 & 55 & 87 \\
+Climatological & 92.3 & 94.2 & 142.9 & 75.1 & 43.8 & 56 & 85 \\
+Seasonal-naive & 95.1 & 92.8 & 152.3 & 77.1 & 44.6 & 48 & 88 \\
+Mechanistic & 99.4 & 92.1 & 166.6 & 77.0 & 48.0 & 53 & 85 \\
+Naive & 119.1 & 181.3 & 145.7 & 75.3 & 57.7 & 41 & 80 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Official evaluation and next steps}
+The organizers scored our submitted median ensemble at Rv 0.932, where values below 1 beat their reference model. It was one of five models that did so stably.
+Our 2026--27 forecast is submitted and will not be changed. It predicts 1.09 million dengue cases, and the corrected code would give 0.98 million.
+The season ends in October 2027, and its outcomes will be the first test on data that no model or author has seen.
+
+All scores are in \texttt{results/metrics/}, and \texttt{make reproduce} regenerates them. Four models that we tried early and deleted were rebuilt in
+December 2026. The Supporting Information of the manuscript reports them (S5 Table).
+
+\end{document}

@@ -51,8 +51,8 @@ figures:
 	for s in paper_robustness paper_tier1_stats make_figures make_paper_leak_fig make_paper_tier1_figs \
 	         make_paper_extra_figs make_paper_heatmap_fig make_paper_pit_fig make_pipeline_fig; do $(PY) scripts/$$s.py || exit 1; done
 reports:
-	cd reports && tectonic data_findings_report.tex && tectonic modeling_results_report.tex
-	cd paper && tectonic imdc_paper.tex
+	cd reports && tectonic data_findings_report_v2.tex && tectonic modeling_results_report_v2.tex
+	cd paper && tectonic imdc_paper_v2.tex && tectonic imdc_paper_SI_v2.tex && tectonic imdc_presentation_v2.tex
 manifest:
 	$(PY) scripts/make_manifest.py
 

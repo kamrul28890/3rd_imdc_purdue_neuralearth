@@ -1,5 +1,10 @@
 # Improvement Roadmap — IMDC 2026 pipeline (Team Neural Earth)
 
+> **Superseded results (note of 30 December 2026).** This is a dated working document and its text is left as written.
+> The scores in it predate the December 2026 corrections. Its claim that conformal recalibration improved the ensemble (1234 to
+> 1162) came from a calibration leak; without the leak the scores are 1232 and 1230. Current results are in the README, and
+> `paper/CHANGES_v2.md` lists every finding that changed.
+
 A review of the repository (code, models, tests, running) with concrete, prioritized
 improvements. Every item lists **what**, **why**, **how**, and a rough **effort**.
 Line references are to the state at commit `ce85b7f`.

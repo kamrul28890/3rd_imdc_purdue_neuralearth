@@ -3,6 +3,10 @@
 v1 is kept unchanged. v2 is a full rewrite on corrected, leak-free results. Table numbers in v2 are filled from
 `results/metrics/`.
 
+**Credit.** Eashraque Jahan Easha found the calibration leak and wrote it up on 14 December 2026, together with the shifted
+climatological window, the GRU alignment, the stale feature cache and the single-week bootstrap. v2 confirms and corrects all five. The authors
+should decide how the Author contributions section states this.
+
 ## Findings that changed
 
 | v1 said | v2 says |
@@ -36,8 +40,16 @@ v1 is kept unchanged. v2 is a full rewrite on corrected, leak-free results. Tabl
 - The worked example of a widened interval, the per-state-factor result and the "recalibrating the GRU alone" figure, which
   rested on the leaky factors. The history of the climate and settings tests moved to the SI (S4 Text).
 
+## Updated with v2
+
+- S5 Table: the four models deleted early were rebuilt from notes and scored on the corrected data
+  (`scripts/rerun_discarded_models.py`). Random forest 1238 (was 1303), Chronos 1423 (1467), Holt-Winters 2443 (1525) and
+  12238 (1969). These are new versions, not reproductions. v1's note that the random forest was worse than boosting on every measure
+  no longer holds: it now beats LightGBM but not XGBoost.
+- Slides (`imdc_presentation_v2`), both reports (`reports/*_v2`) and the data-audit notebooks use the data through 21 June 2026.
+- Files in `docs/` keep their text and carry a dated note at the top.
+- "All authors read and approved the final manuscript" is commented out in v2 until every author has approved it.
+
 ## Known limits
 
 - Ensemble membership was chosen on the whole 2022-23 season (stated in Limitations).
-- Four models in S5 Table (random forest, Chronos, two Holt-Winters) were not rerun after the corrections.
-- `imdc_presentation.tex`, `reports/` and most of `docs/` still show v1 numbers.

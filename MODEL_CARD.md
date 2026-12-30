@@ -90,7 +90,7 @@ Four submission tracks, best model chosen per track by fold-1 tuning + scale-fre
 Training uses a synthetic-origin panel (weekly origins × horizons 1–67) with strict
 leakage-safe cutoff filtering (see §7). Backtests cover four seasons (2022–23 … 2025–26). LightGBM
 is deterministic (`seed=42`); the GRU is a 5-member deep ensemble. Full details in
-`reports/modeling_results_report.pdf`.
+`reports/modeling_results_report_v2.pdf`.
 
 ## 7. Data-availability compliance (only data up to EW 25 used)
 The challenge requires that a forecast covering EW 41 of the current year through EW 40 of the
@@ -107,8 +107,8 @@ mechanically, not by convention:
   between each training cutoff and the target window. No feature can see a value dated after EW 25.
 - **The ECMWF seasonal *forecast* product is filtered by issue date, not target date.** It is a
   legitimate future covariate only when the forecast was *issued* on or before the cutoff, so
-  `cutoff_filter_forecasting_climate` keeps rows whose `reference_month <= cutoff month` — never a
-  forecast issued later that happens to describe the target period.
+  `src/imdc/features/panel.py::_attach_ecmwf` uses, for each target month, the latest forecast issued up to the
+  forecast origin's month, never one issued later (tested in `tests/test_panel_leakage.py`).
 - **A hard leakage assertion guards the whole pipeline.** `src/imdc/data/validate.py::assert_no_leakage`
   raises if any training row is dated beyond the cutoff, and `tests/` includes dedicated leakage
   tests so a future refactor cannot silently reintroduce it.

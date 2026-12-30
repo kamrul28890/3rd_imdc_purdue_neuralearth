@@ -1,0 +1,146 @@
+\documentclass[11pt,aspectratio=169]{beamer}
+\usetheme{Boadilla}
+\usecolortheme{seagull}
+\setbeamertemplate{navigation symbols}{}
+\setbeamertemplate{footline}[frame number]
+\setbeamercolor{title}{fg=black}
+\setbeamercolor{frametitle}{fg=black,bg=white}
+\setbeamerfont{frametitle}{series=\bfseries}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\graphicspath{{../results/figures/}}
+
+\title{Full-season probabilistic dengue forecasting in Brazil}
+\subtitle{Season-dependent rankings, and a recalibration gain produced by leakage}
+\author{Md Kamruzzaman Kamrul \and Eashraque Jahan Easha \and Abdullah Al Helal}
+\institute{Purdue University \and University of Denver \and Oklahoma State University}
+\date{Version 2, December 2026. Replaces the slides of 22 September 2026.}
+
+\begin{document}
+
+\begin{frame}
+\titlepage
+\end{frame}
+
+\begin{frame}{The problem}
+\begin{itemize}
+  \item Brazil reported 6.67 million dengue cases in 2024, about four times any other year since 2010 (26 states).
+  \item Health agencies plan months ahead, so they need the range of plausible outcomes and not one number.
+  \item Two questions follow. Which kind of model can be trusted when seasons differ this much? How much of a
+        reported improvement survives strict evaluation?
+\end{itemize}
+\vfill
+We compared 28 models and variants under the same rules, over 26 states and four seasons.
+\end{frame}
+
+\begin{frame}{Study design}
+\centering
+\includegraphics[height=0.78\textheight]{paper_design.png}
+\end{frame}
+
+\begin{frame}{Date rules}
+\begin{itemize}
+  \item Each forecast uses data up to mid-June. The season starts in October, 16 weeks ahead, and ends 67 weeks ahead.
+  \item The 15 weeks between the two dates are present in the data files and are not flagged. Every table is filtered by date.
+  \item The ECMWF climate forecast is filtered by the month in which it was issued.
+  \item New in this version: recalibration uses only forecast weeks observed by each forecast date.
+\end{itemize}
+\end{frame}
+
+\begin{frame}{Models}
+\begin{itemize}
+  \item \textbf{Baselines:} naive, seasonal-naive, and climatological (past counts in the same weeks of the year).
+  \item \textbf{Gradient boosting:} XGBoost for dengue, LightGBM for chikungunya.
+  \item \textbf{GRU:} one recurrent network for all states, averaged over five training seeds.
+  \item \textbf{Mechanistic:} epidemic curves fitted to past seasons and resampled.
+  \item \textbf{Median ensemble:} the median, at each quantile level, of climatological, XGBoost and GRU. This is the
+        forecast the organizers scored.
+  \item \textbf{Extended set:} SARIMAX, Prophet, a surge template and others.
+\end{itemize}
+\end{frame}
+
+\begin{frame}{Finding 1: rankings changed with the season}
+\centering
+\includegraphics[height=0.66\textheight]{paper_wis_by_fold.png}
+
+\small Mean weighted interval score (WIS), lower is better. The GRU was among the best single models in 2022--23 and
+2024--25 and the worst of all in the 2023--24 epidemic. The median ensemble was never the worst.
+\end{frame}
+
+\begin{frame}{Finding 2: the winner depends on the score}
+\centering
+\includegraphics[height=0.62\textheight]{paper_relative_wis.png}
+
+\small Mean WIS is dominated by large states and by the epidemic. Scores that weight each state equally favor
+other models. We report both.
+\end{frame}
+
+\begin{frame}{Finding 3: our recalibration gain was a leak}
+\centering
+\includegraphics[height=0.56\textheight]{paper_leak.png}
+
+\small We tuned interval widths on the whole 2022--23 season, which ended 15 weeks after the 2023--24 forecast date.
+The gain was 89.8 WIS (5.8\%). Without those weeks the change is $-3.4$ (95\% interval $-15$ to 7).
+\end{frame}
+
+\begin{frame}{What the September slides said, and what holds}
+\small
+\begin{tabular}{@{}p{0.45\textwidth}p{0.49\textwidth}@{}}
+\toprule
+\textbf{September 2026} & \textbf{Now} \\
+\midrule
+Recalibration cut mean WIS from 1234 to 1162. & 1232 to 1230, not a detectable gain. Accuracy in the typical state is 7\% worse. \\
+\addlinespace
+Recalibration makes the ensemble the best model. & It does not. Coverage of the 95\% interval rises from 87\% to 91\%. \\
+\addlinespace
+Added complexity did not pay. & Mixed. Shallower trees and a GRU trained on the quantile loss helped on held-out seasons. \\
+\addlinespace
+Observed climate inputs made XGBoost worse. & Alone, XGBoost scores 1191 with them and 1167 without. In the ensemble the change is not detectable. \\
+\addlinespace
+Chikungunya: boosting beats the ensemble. & Still true in every season (79.1 against 89.3). \\
+\bottomrule
+\end{tabular}
+\end{frame}
+
+\begin{frame}{Finding 4: most changes were small beside training variation}
+\begin{itemize}
+  \item We trained the GRU four times. Between runs, the ensemble's held-out WIS varied by up to 23.
+  \item Five of nine tested changes moved the score by no more than that.
+  \item Adding SARIMAX as a fourth member lowered held-out WIS in all four runs, by 33 to 58. Every pooled interval
+        still includes zero.
+  \item The size-aware rule helped in the main run and in none of three reruns.
+  \item One tuning season was a weak guide. It would have accepted four changes, and only one of them had a
+        detectable held-out gain.
+\end{itemize}
+\end{frame}
+
+\begin{frame}{Skill differs between states}
+\centering
+\includegraphics[width=0.9\textwidth,height=0.68\textheight,keepaspectratio]{paper_state_heatmap.png}
+
+\small Skill relative to the seasonal-naive baseline, by state.
+\end{frame}
+
+\begin{frame}{Independent evaluation and current status}
+\begin{itemize}
+  \item The organizers scored our median ensemble at Rv 0.932, where values below 1 beat their reference model. It was one of
+        five models that did so stably.
+  \item That forecast did not use the leaky recalibration.
+  \item The 2026--27 forecast is submitted and stands. It gives 1.09 million dengue cases. The corrected code
+        gives 0.98 million.
+  \item Next: the 2026--27 season is the first test on data that nobody has seen.
+\end{itemize}
+\end{frame}
+
+\begin{frame}{Conclusions}
+\begin{enumerate}
+  \item Judge a model over several seasons, including an extreme one. Average rankings hide failures.
+  \item Choose the score before the comparison, because it decides the winner.
+  \item Check the dates inside the tuning season. A season used for tuning may end after the next forecast is issued.
+  \item Retrain before believing a small gain.
+\end{enumerate}
+\vfill
+\centering \texttt{github.com/kamrul28890/3rd\_imdc\_purdue\_neuralearth}
+\end{frame}
+
+\end{document}

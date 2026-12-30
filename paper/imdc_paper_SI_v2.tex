@@ -199,9 +199,12 @@ Naive & 0.659 & 0.773 & 0.806 & 0.540 \\
 \end{table}
 
 \section*{S5 Table. All models evaluated}
-S5 Table lists the 28 models and variants scored for dengue in the 26 states. The last four were removed from the code after
-evaluation. Their scores come from the runs made at that time, before the corrections described in the main text, and some
-measures were not kept.
+S5 Table lists the 28 models and variants scored for dengue in the 26 states. We had deleted the code of the last four after their first
+evaluation. For this version we rebuilt them from our notes and scored them on the corrected data (\path{scripts/rerun_discarded_models.py}).
+The rebuilt versions need not match the originals, so their scores replace the earlier ones and do not reproduce them. The first
+random forest scored 1303 and Chronos 1467. The two Holt-Winters models scored 1525 and 1969, and the rebuilt ones are far worse. Their intervals explode
+over a horizon of 67 weeks, and the size of the explosion depends on how the intervals are simulated. The random forest is better than
+LightGBM (1238 against 1302) but behind XGBoost, which uses the same inputs, on all three scores. None of the four changes a conclusion of the main text.
 
 \begin{table}[htbp]
 \centering\footnotesize
@@ -239,11 +242,11 @@ SARIMAX (one fixed order) & 1752 & 0.846 & 1.078 & Order chosen on one season an
 Prophet (rebuilt) & 1520 & 0.734 & 0.648 & Flat growth, climate regressors, resampled errors \\
 Prophet (first version) & 2177 & 1.051 & 1.916 & Default trend and intervals \\
 \addlinespace
-\multicolumn{5}{@{}l}{\emph{Evaluated earlier and not kept in the code}} \\
-Random forest (quantile) & 1303 & 0.629 & 0.491 & Worse than boosting on every measure \\
-Chronos (zero-shot) & 1467 & -- & -- & Pretrained time-series model used without training \\
-Holt-Winters (no trend) & 1525 & -- & 1.19 & Interval width grows without limit \\
-Holt-Winters (damped trend) & 1969 & -- & 1.94 & As above \\
+\multicolumn{5}{@{}l}{\emph{Tried early, deleted, and rebuilt for this version}} \\
+Random forest (quantile) & 1238 & 0.597 & 0.487 & Same inputs and interval calibration as XGBoost; quantiles taken across 300 trees \\
+Chronos (zero-shot) & 1423 & 0.687 & 0.475 & Pretrained time-series model (T5, small) used without training \\
+Holt-Winters (no trend) & 2443 & 1.179 & 2.499 & Exponential smoothing of log counts; intervals grow without limit \\
+Holt-Winters (damped trend) & 12238 & 5.908 & 12.519 & As above \\
 
 \bottomrule
 \end{tabular}

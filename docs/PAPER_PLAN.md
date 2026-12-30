@@ -1,5 +1,10 @@
 # Paper plan: probabilistic dengue and chikungunya forecasting in Brazil (IMDC 2026)
 
+> **Superseded results (note of 30 December 2026).** This is a dated working document and its text is left as written.
+> The scores in it predate the December 2026 corrections. Its claim that conformal recalibration improved the ensemble (1234 to
+> 1162) came from a calibration leak; without the leak the scores are 1232 and 1230. Current results are in the README, and
+> `paper/CHANGES_v2.md` lists every finding that changed.
+
 Planning document for the journal paper. Built after studying the direct precedent (the 2024
 sprint paper in PNAS), the reporting standard (EPIFORGE 2020, PLOS Medicine), and the
 forecast-hub evaluation literature (US/EU COVID and Flu hubs, Bracher et al. on interval scoring).

@@ -1,5 +1,8 @@
 # EPIFORGE 2020 compliance — item-by-item (2026-09-12)
 
+> **Superseded (note of 30 December 2026).** This table maps the checklist to the first version of the manuscript. The current
+> mapping is S6 Table in `paper/imdc_paper_SI_v2.pdf`.
+
 The real 19-item checklist (Pollett SM, et al. Recommended reporting items for epidemic
 forecasting and prediction research: the EPIFORGE 2020 guidelines. *PLOS Medicine* 18(10):
 e1003793, 2021 — already cited in `imdc_paper.tex` as `pollett2021`), fetched verbatim from the

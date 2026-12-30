@@ -1,5 +1,8 @@
 # IMDC 2026 — Modeling, Ensembling, Submission & Paper (Phases 2–8)
 
+> **Dated plan (note of 30 December 2026).** The text is left as written. The project went on to use other models and results; see the
+> README for the current state and `paper/CHANGES_v2.md` for the corrections of December 2026.
+
 ## Context
 
 Phase 0 (environment/scaffolding) and Phase 1 (data audit + EDA, written up in `reports/data_findings_report.pdf`) are complete and verified — see that report for the full EDA. This plan covers everything from here through a submitted PNAS-style paper: a WIS-based backtesting harness, baseline/ML/DL/mechanistic models, an ensemble, the official competition submission, and the manuscript itself.
